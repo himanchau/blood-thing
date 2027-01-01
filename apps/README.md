@@ -5,13 +5,13 @@ Each folder has a typed Blood entry called `app.blood`. Start there to change th
 | App | ID | Where to look |
 | --- | --- | --- |
 | [Agents](agents/app.blood) | `relay` | [Claude and Codex telemetry](agents/telemetry.py), [terminal focus](agents/relay.py), [token grid](agents/renderer/tokens.blood) |
-| [Video](video/app.blood) | `video` | Mac media keys and [link casting](video/cast.py) with [on-device playback](video/player.h) |
+| [Video](video/app.blood) | `video` | [Mac PiP](video/YouTube.swift), [media controls](video/YouTubeControl.swift) and [on-device playback](video/player.h) |
 | [Switcher](switcher/app.blood) | `mac` | Focus, volume and mute. The [Mac helper](../scripts/mac.sh) also serves Video. |
 | [Spotify](spotify/app.blood) | `spotify` | [Desktop controls](spotify/spotify.js) and [cover art](spotify/artwork.py) |
 | [Stand-by](standby/app.blood) | `companion` | [Red rain](standby/renderer/standby.blood) and [browser view](standby/view.js) |
 | [Inbox](inbox/app.blood) | `inbox` | [MCP tools](inbox/mcp.blood), [tickets](inbox/tickets.blood) and [Blood UI panel](inbox/panel.blood) |
 | [Snake](snake/app.blood) | `snake` | [Wheel steering and rules](snake/renderer/game.blood), [drawing](snake/draw.h) |
-| [Orbit](orbit/app.blood) | `orbit` | [Lane changes and scoring](orbit/renderer/game.blood), [drawing](orbit/draw.h) |
+| [Orbit](orbit/app.blood) | `orbit` | [Ring timing and scoring](orbit/renderer/game.blood), [drawing](orbit/draw.h) |
 | [Bloom](bloom/app.blood) | `bloom` | [Simulation and raycasting](bloom/renderer/game.blood), [drawing](bloom/draw.h) |
 
 ## Add an app

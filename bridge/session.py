@@ -224,22 +224,27 @@ def switcher_page(frame):
     icons = frame.get("icons")
     if frame["app"] != "mac" or not icons:
         return None
-    if not isinstance(icons, list) or len(icons) > 7:
+    if not isinstance(icons, list) or len(icons) > 14:
         raise ValueError("Invalid app strip")
+    grid = isinstance(icons[0], str) and len(icons[0]) == 3456
+    if not grid and len(icons) > 7:
+        raise ValueError("Invalid app strip")
+    side = 36 if grid else 48
+    cols, stride = 144 // side, side * 2
     data = bytearray(41472)
     for i, icon in enumerate(icons):
         if icon == "":
             continue
-        if not isinstance(icon, str) or len(icon) != 6144:
+        if not isinstance(icon, str) or len(icon) != stride * side * 4 // 3:
             raise ValueError("Invalid app icon")
         tile = base64.b64decode(icon, validate=True)
-        if len(tile) != 4608:
+        if len(tile) != stride * side:
             raise ValueError("Invalid app tile")
-        base = (i // 3) * 48 * 288 + (i % 3) * 96
-        for y in range(48):
+        base = (i // cols) * side * 288 + (i % cols) * stride
+        for y in range(side):
             start = base + y * 288
-            data[start : start + 96] = tile[y * 96 : y * 96 + 96]
-    key = "icons-" + hashlib.sha256(data).hexdigest()[:24]
+            data[start : start + stride] = tile[y * stride : (y + 1) * stride]
+    key = ("icons-g-" if grid else "icons-") + hashlib.sha256(data).hexdigest()[:24]
     return {
         "id": key,
         "artwork": key,
@@ -259,7 +264,7 @@ def frame_record(frame, seq, catalog, media, hints, page):
         fields[11:13] = [page["volume"], page["id"]]
     if not hints:
         fields[9] &= ~64
-    if app == "spotify" and media and item.get("transport"):
+    if app == "spotify" and media:
         if item.get("dial") == "volume":
             fields[9] |= 16
         if frame.get("detail"):
@@ -305,8 +310,8 @@ class Session:
     def __init__(self, catalog, send, kind="USB", fetch=request):
         self.catalog, self.send, self.kind, self.fetch = catalog, send, kind, fetch
         self.active = self.serialized = ""
-        self.online = self.media = self.hints = self.checking = self.waiting = False
-        self.version = self.generation = self.last_read = 0
+        self.stream2 = self.grid14 = self.online = self.media = self.hints = self.checking = self.waiting = False
+        self.version = self.generation = self.last_read = self.focus_version = 0
         self.minute = -1
         self.mirror = self.latest = self.artwork = self.card = self.origin = (
             self.worker
@@ -442,7 +447,8 @@ class Session:
                 if self.artwork is not job:
                     return
                 self.send(record)
-                await asyncio.sleep(0.024)
+                delay = 0 if self.kind == "USB" else 0.006
+                await asyncio.sleep(delay if "bytes" in item else 0.024)
         except HOST_ERRORS:
             job[1] = time.monotonic() + 30
 
@@ -454,6 +460,8 @@ class Session:
         if action != "read" and not live:
             return
         item = self.latest["item"] if live else {}
+        if action != "read":
+            self.focus_version += 1
         turning = action == "turn"
         adjustable = (
             app == "spotify"
@@ -485,10 +493,17 @@ class Session:
                 "seq": seq,
                 "adjust": adjustable,
                 "matched": bool(matched),
+                "revision": self.focus_version,
             }
         )
         if self.worker is None:
             self.worker = self.spawn(self.process())
+
+    async def settle_focus(self, generation, revision, frame, seq):
+        await asyncio.sleep(0.2)
+        if (self.generation == generation and self.focus_version == revision
+                and self.latest is frame and self.worker is None):
+            self.dispatch("focus", 0, frame["item"]["id"], seq)
 
     async def process(self):
         try:
@@ -497,6 +512,8 @@ class Session:
                 app, token = self.active, self.generation
                 action, seq, selected = job["action"], job["seq"], job["selected"]
                 body = {"app": app, "action": action, "delta": job["delta"]}
+                if app == "mac" and self.grid14:
+                    body["grid14"] = True
                 if (
                     action == "read"
                     and app in ("mac", "spotify")
@@ -533,6 +550,10 @@ class Session:
                         self.artwork = None
                         self.send(line("L", app))
                     self.latest = frame
+                    if (app == "mac" and action == "turn" and job["delta"]
+                            and frame.get("live") and not frame.get("detail") and not frame.get("note")
+                            and frame["item"].get("command") and frame["item"]["id"] != body["selected"]):
+                        self.spawn(self.settle_focus(token, job["revision"], frame, seq))
                 except HOST_ERRORS:
                     if token == self.generation:
                         self.stop_mirror()
@@ -572,9 +593,14 @@ class Session:
                 and self.latest["item"]["id"] == "media"
             ):
                 self.stop_mirror()
-                self.mirror = (Cast if source == "CAST" else Mirror)(self.send, self.kind)
+                self.mirror = (Cast(self.send, self.kind, rolling=self.stream2)
+                               if source == "CAST" else Mirror(self.send, self.kind))
+            case ["CAP", "STREAM2"]:
+                self.stream2 = True
             case ["CAP", "HINTS1"]:
                 self.hints = True
+            case ["CAP", "GRID14"]:
+                self.grid14 = True
             case ["CAP", "MEDIA1"]:
                 self.media = True
             case ["COVER"]:

@@ -14,7 +14,7 @@ R	mcp		Agent inbox				-1	1	0	0
 A	snake	Snake	1	0	1
 R	board	Car Thing	Snake	Press the dial on your device to play	Turn to steer · Press to pause		-1	1	0	0			
 A	orbit	Orbit	1	0	1
-R	arena	Car Thing	Orbit	Press the dial on your device to play	Press to switch lanes · Hold to pause		-1	1	0	0			
+R	arena	Car Thing	Orbit	Press the dial on your device to play	Stop the red arc inside each target · Three rings		-1	1	0	0			
 A	bloom	Bloom	1	0	1
 R	vault	Car Thing	Bloom	Press the dial on your device to play	Turn to aim · Press to fire · Hold to pause		-1	1	0	0			
 END

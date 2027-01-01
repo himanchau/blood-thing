@@ -95,7 +95,7 @@ def check(call, remote, catalog, command):
             )
         print(catalog.ids[i] if i < len(catalog.ids) else name, flush=True)
     if marks["menu"] != marks["dash-grid"] or marks["menu"] == marks["dash-spin"]:
-        raise RuntimeError("Dash did not rotate or settle correctly")
+        raise RuntimeError("Dash did not glance or settle correctly")
     print("GPU readback verified at 800 × 480 · .local/native-captures/", flush=True)
 
 
@@ -233,6 +233,26 @@ async def launch(adb, serial, catalog, bundle, args, stop):
         return device(adb, serial, *command)
 
     check_display(call)
+    backend = ""
+    if args.check or args.snapshot:
+        # This Mali driver refuses a second EGL display during direct scanout.
+        # Never stop the user's display implicitly to run a diagnostic.
+        display = call(
+            "shell",
+            "if [ -f /etc/supervisor.d/blood-thing-native.conf ] && "
+            "[ ! -e /run/dash-wayland ] && "
+            "grep -q DASH_KMS_GUARD /etc/init.d/S51Weston && "
+            "! pidof weston >/dev/null; then "
+            "if pidof blood-thing >/dev/null; then echo busy; else echo kms; fi; "
+            "else echo wayland; fi",
+        )
+        if display == "busy":
+            raise RuntimeError(
+                "Direct display is active. Use Open Mirror for live frames or stop "
+                "standalone before this check and start it again afterward."
+            )
+        if display == "kms":
+            backend = "export DASH_DISPLAY=kms && "
     records = await snapshot_records(catalog, args.snapshot) if args.snapshot else None
     with tempfile.TemporaryDirectory(prefix="dash-runtime-") as directory:
         tmp = Path(directory)
@@ -253,6 +273,7 @@ async def launch(adb, serial, catalog, bundle, args, stop):
             command = (
                 f"cd {remote} && chmod 700 blood-thing && ulimit -c 0 && "
                 + ("" if args.check or args.snapshot else "stty raw -echo && ")
+                + backend
                 + "export XDG_RUNTIME_DIR=/run/wayland WAYLAND_DISPLAY=wayland-0 "
                 "LD_LIBRARY_PATH=. && exec ./blood-thing"
             )

@@ -29,7 +29,7 @@ Start with a read-only list of Ghostty terminals. Keep an opaque ID for each ses
 
 **Snake.** One detent queues a relative left or right turn. Consume at most one turn per simulation tick so a quick spin cannot reverse into the snake. Press to pause. Increase speed as the trail grows.
 
-**Orbit.** Steer a small craft around a circular track. Gates arrive from the edge in time with a visual pulse. The wheel sets angular position and a press changes lanes. A second challenge could use wheel speed to climb through moving gaps and coast down when released. Keep the entire simulation on the device with fixed time steps and locally rendered frames.
+**Orbit.** Time three presses as a small red arc spins around increasingly fast rings. The outer ring teaches the rhythm, the middle and inner rings test precision.
 
 ## Smart home
 

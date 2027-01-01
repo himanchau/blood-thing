@@ -23,23 +23,13 @@ priv fn install_switcher(mut app: App, move rows: Vec<Channel>, opening: bool) {
     app.live = true
 }
 
-pub fn refresh_switcher(mut app: App, opening: bool) -> bool needs { std.sys.Process, std.sys.Env } {
+pub fn refresh_switcher(mut app: App, event: Gesture) -> bool needs { std.sys.Process, std.sys.Env } {
     if (std.sys.Env.var("BLOOD_THING_MAC") ?? "") != "1" { return true }
-    let raw = run_program(["/bin/sh", "scripts/mac.sh", "list"]) ?? return false
+    let raw = run_program(["/bin/sh", "scripts/mac.sh", if event.grid14 && event.grid72 { "grid72" } else if event.grid14 { "grid" } else { "list" }]) ?? return false
     let rows = std.json.decode<Vec<Channel>>(raw) ?? return false
-    if rows.len() > 63 { return false }
-    // App switching is still available on fixed-volume audio devices.
-    let audio = osa("get {output volume, output muted} of (get volume settings)") ?? ""
-    let parts = audio.split(", ")
-    if parts.len() == 2 {
-        let volume = std.num.parse_i64(parts[0]) ?? -1
-        if volume >= 0 && volume <= 100 {
-            rows.push(Channel { id: "sound", title: "Volume", label: "System audio",
-                subtitle: "System output", level: .Some(volume), on: parts[1] == "false", step: 2 })
-        }
-    }
+    if rows.len() > 64 { return false }
     if rows.is_empty() { return false }
-    install_switcher(mut app, move rows, opening)
+    install_switcher(mut app, move rows, event.opening)
     true
 }
 
@@ -62,4 +52,49 @@ test "Switcher follows selection by process identity and reopens on the frontmos
     assert app.index == 0
     install_switcher(mut app, [a.clone()], false)
     assert app.channels[app.index].id != b.id
+}
+
+// Resolve touches only on the page that was drawn. A delayed wheel focus
+// may activate an application, never volume or another command.
+pub fn switcher_page(app: App) -> u64 {
+    // The first row is an app unless only the system volume is available.
+    let bytes = app.channels[0].artwork.len()
+    if bytes == 3456 || bytes == 13824 { 14 } else { 7 }
+}
+
+priv fn switcher_target(index: u64, count: u64, delta: i64, page: u64) -> Option<u64> {
+    if delta < -13 || delta > 13 { return .None }
+    let i = index.to_i64() + delta
+    if i < 0 || i.to_u64() >= count || i.to_u64() / page != index / page { return .None }
+    .Some(i.to_u64())
+}
+
+pub fn switcher_activate(mut app: App, event: Gesture) -> str needs { std.sys.Process } {
+    let automatic = event.action == "focus"
+    if app.detail || (automatic && event.delta != 0) { return "" }
+    let target = switcher_target(app.index, app.channels.len(), event.delta, switcher_page(app)) ?? return "Selection changed"
+    let row = app.channels[target]
+    if row.id == "sound" {
+        if !automatic {
+            app.index = target
+            app.detail = true
+        }
+        return ""
+    }
+    if !row.command { return "" }
+    app.index = target
+    if (run_program(["/bin/sh", "scripts/mac.sh", "focus", row.id.clone()]) ?? "") != "focused" {
+        return "Could not switch apps"
+    }
+    ""
+}
+
+test "Switcher taps cannot wrap onto a hidden page" {
+    assert switcher_target(8, 10, -1, 7) == .Some(7u64)
+    assert switcher_target(8, 10, 1, 7) == .Some(9u64)
+    assert switcher_target(8, 10, -2, 7).is_none()
+    assert switcher_target(8, 10, 2, 7).is_none()
+    assert switcher_target(0, 16, 13, 14) == .Some(13u64)
+    assert switcher_target(13, 16, 1, 14).is_none()
+    assert switcher_target(0, 10, -1, 7).is_none()
 }

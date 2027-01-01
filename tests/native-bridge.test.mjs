@@ -632,3 +632,66 @@ test('the native bridge marks temporary guidance separately from live status', a
   await settle()
   assert.equal(flags(), 2)
 })
+
+test('Switcher focuses only the settled app and cancels when covered or on volume', async () => {
+  let id = 'one'
+  const usb = bridge((path, body) => {
+    if (path === '/inbox') return ticket
+    if (body.action === 'turn') id = id === 'one' ? 'two' : 'one'
+    if (body.delta === 2) id = 'sound'
+    const state = frame('mac', true, id)
+    if (id === 'sound') state.item.command = false
+    return state
+  })
+  await usb.open('mac')
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 270))
+  const focused = () => usb.actions().filter((a) => a.action === 'focus').map((a) => a.selected)
+  usb.receive('EVENT\tmac\t1\t1\t1\tone')
+  await settle()
+  usb.receive('EVENT\tmac\t2\t1\t1\ttwo')
+  await settle()
+  assert.deepEqual(focused(), [])
+  await wait()
+  assert.deepEqual(focused(), ['one'])
+  usb.receive('EVENT\tmac\t3\t1\t2\tone')
+  await wait()
+  usb.receive('EVENT\tmac\t4\t1\t1\tsound')
+  await settle()
+  usb.receive('COVER')
+  await wait()
+  assert.deepEqual(focused(), ['one'])
+  usb.dispose()
+})
+
+test('Switcher negotiates the second row and reuses unchanged page pixels', async () => {
+  const grid = Array.from({ length: 14 }, (_, i) =>
+    Buffer.alloc(36 * 36 * 2, i + 1).toString('base64'),
+  )
+  const legacy = Buffer.alloc(48 * 48 * 2, 1).toString('base64')
+  const usb = bridge((path, body) => {
+    if (path === '/inbox') return ticket
+    const icons = body.grid14 ? grid : Array(7).fill(legacy)
+    const selected = body.action === 'press' ? 'last' : 'one'
+    const state = frame('mac', true, selected)
+    return { ...state, count: 14, index: selected === 'last' ? 13 : 0, icons }
+  })
+  const blocks = () => usb.sent.filter((s) => s.startsWith('ART\ticons-g-'))
+  usb.receive('CAP\tMEDIA1')
+  await usb.open('mac')
+  assert.equal(blocks().length, 0)
+  assert.equal(usb.sent.filter((s) => s.startsWith('ART\ticons-')).length, 24)
+  usb.receive('CAP\tGRID14')
+  await usb.open('mac')
+  assert.equal(blocks().length, 24)
+  const page = Buffer.concat(blocks().map((s) => Buffer.from(s.split('\t')[3], 'base64')))
+  assert.equal(page.length, 41472)
+  assert.equal(page[2 * (108 * 144 + 36)], 14)
+  usb.receive('EVENT\tmac\t1\t2\t13\tone')
+  await settle()
+  const [press] = usb.actions()
+  assert.equal(press.grid14, true)
+  assert.equal(press.delta, 13)
+  assert.equal(blocks().length, 24)
+  assert.ok(usb.sent.some((s) => s.startsWith('D\tmac\t1\t13\t14\t')))
+  usb.dispose()
+})

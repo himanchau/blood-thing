@@ -11,8 +11,15 @@ pub fn app_agents() -> App {
 }
 
 priv fn relay_run(action: str, target: str = "") -> Option<str> needs { std.sys.Process, std.sys.Env } {
-    let python = std.sys.Env.var("DASH_PYTHON") ?? "python3"
-    let args: Vec<str> = ["/usr/bin/env", python, "-I", "-B", "apps/agents/relay.py", action.clone()]
+    let args: Vec<str> = []
+    if std.sys.Env.var("DASH_AGENT_PROVIDER") is .Some(provider) {
+        if !provider.starts_with("/") { return .None }
+        args.push(provider.clone())
+    } else {
+        let python = std.sys.Env.var("DASH_PYTHON") ?? "python3"
+        args = ["/usr/bin/env", python, "-I", "-B", "apps/agents/relay.py"]
+    }
+    args.push(action.clone())
     if !target.is_empty() { args.push(target.clone()) }
     let command = std.sys.argv_command(args)
     command.stdout = std.sys.Stream.Capture

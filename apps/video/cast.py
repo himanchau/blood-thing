@@ -69,14 +69,14 @@ def encoder_args(source, bluetooth):
     return [
         binary, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
         "-format_whitelist", "mov,matroska,webm", "-i", str(source),
-        "-map", "0:v:0", "-an", "-sn", "-dn", "-t", "300", "-vf", vf,
+        "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
         "-c:v", "libvpx", "-threads", "3", "-deadline", "realtime",
         "-cpu-used", "5", "-g", str(fps//2), "-lag-in-frames", "0",
         "-auto-alt-ref", "0", "-b:v", rate, "-f", "ivf", "pipe:1",
     ]
 
 
-async def frames(reader):
+async def frames(reader, rolling=False):
     header = await reader.readexactly(32)
     if header[:4] != b"DKIF" or header[8:12] != b"VP80":
         raise ValueError("Invalid video")
@@ -91,13 +91,14 @@ async def frames(reader):
         n = struct.unpack_from("<I", frame)[0]
         count += 1
         size += n
-        if not 3 <= n <= 65535 or size > LIMIT or count > 7200:
+        if not 3 <= n <= 65535 or (not rolling and (size > LIMIT or count > 7200)):
             raise ValueError("Clip exceeds player limits")
         yield await reader.readexactly(n)
 
 
 class Cast:
-    def __init__(self, send, kind):
+    def __init__(self, send, kind, rolling=False):
+        self.rolling = rolling
         self.send = send
         self.bluetooth = kind == "Bluetooth"
         self.pending = 0
@@ -117,7 +118,7 @@ class Cast:
             try:
                 url = take_url()
             except FileNotFoundError:
-                self.send("VEND\tQueue a link in Dash Bridge → Cast Video\n")
+                self.send("VEND\tNo queued video\n")
                 return
             with tempfile.TemporaryDirectory(prefix="dash-clip-") as tmp:
                 source = Path(tmp) / "media"
@@ -128,17 +129,19 @@ class Cast:
                     *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
                 )
                 try:
-                    async with asyncio.timeout(600):
-                        self.send("VSTART\t20\n" if self.bluetooth else "VSTART\t24\n")
-                        async for data in frames(proc.stdout):
-                            while self.pending >= 6:
-                                self.credit.clear()
-                                await asyncio.wait_for(self.credit.wait(), 12)
-                            self.pending += 1
-                            self.send(packets(base64.b64encode(data).decode("ascii")))
-                        if await proc.wait():
-                            raise ValueError("Encoder failed")
-                        self.send("VEOF\n")
+                    fps = 20 if self.bluetooth else 24
+                    mode = "\tCLIP" if self.rolling else ""
+                    self.send(f"VSTART\t{fps}{mode}\n")
+                    async for data in frames(proc.stdout, rolling=self.rolling):
+                        while self.pending >= 6:
+                            self.credit.clear()
+                            # The rolling decoder withholds credits while paused.
+                            await asyncio.wait_for(self.credit.wait(), None if self.rolling else 12)
+                        self.pending += 1
+                        self.send(packets(base64.b64encode(data).decode("ascii")))
+                    if await proc.wait():
+                        raise ValueError("Encoder failed")
+                    self.send("VEOF\n")
                 finally:
                     if proc.returncode is None:
                         proc.kill()

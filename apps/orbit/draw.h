@@ -1,58 +1,69 @@
 #pragma once
 
-// Included by native/games.c after the shared arcade drawing helpers.
-// Twelve samples per dial detent. Precompute unit coordinates once so
-// concentric rings, moving wavefront and gate all share the same bearings.
-enum { SAMPLES = 288, INNER = 97, OUTER = 145 };
-static float ux[SAMPLES], uy[SAMPLES];
-static void dot(int at, int radius, int size, unsigned color) {
-  at = (at + SAMPLES) % SAMPLES;
-  int x = (int)(284.5f + ux[at] * radius);
-  int y = (int)(240.5f + uy[at] * radius);
+// Screen coordinates and scoring share integer degrees, clockwise from noon.
+static float orbit_x[360], orbit_y[360];
+static void orbit_dot(int angle, int radius, int size, unsigned color) {
+  int i = (angle + 360) % 360;
+  int x = (int)(284.5f + orbit_x[i] * radius);
+  int y = (int)(240.5f + orbit_y[i] * radius);
   gfx_rect(x - size / 2, y - size / 2, size, size, color);
 }
 
 static void draw_orbit(Deck *d, const int32_t *s, unsigned accent) {
-  if (!ux[SAMPLES / 4]) {
-    for (int i = 0; i < SAMPLES; i++) {
-      double a = i * (6.283185307179586 / SAMPLES);
-      ux[i] = (float)sin(a);
-      uy[i] = (float)-cos(a);
+  if (!orbit_x[90]) {
+    for (int i = 0; i < 360; i++) {
+      double a = i * (6.283185307179586 / 360);
+      orbit_x[i] = (float)sin(a);
+      orbit_y[i] = (float)-cos(a);
     }
   }
-  int target = s[11] ? OUTER : INNER;
-  int sector = 12 * s[10], player = 12 * s[8];
-  int aligned = s[9] == s[11] &&
-                ((s[8] - s[10] + 25) % 24 <= 2);
-  int pulse = 175 - (175 - target) * s[3] / s[4];
-  for (int i = 0; i < SAMPLES; i++) {
-    int tick = i % 12 == 0;
-    dot(i, OUTER, tick ? 6 : 2, tick ? 0x727883 : EDGE);
-    dot(i, INNER, tick ? 6 : 2, tick ? 0x727883 : EDGE);
-    if (i % 3 == 0) dot(i, pulse, 2, shade(accent, 58));
+  const int ring = s[7], angle = s[8], target = s[10], span = s[15];
+  const int r = 154 - ring * 34, done = s[0] >= 4, stopped = s[11] > 0;
+  const int aligned = (angle - target + 360 + span) % 360 <= 2 * span;
+  for (int j = 0; j < 3; j++) {
+    int radius = 154 - 34 * j;
+    for (int i = 0; i < 360; i += 2) {
+      int tick = i % 10 == 0;
+      orbit_dot(i, radius, tick ? 5 : 2, j == ring ? (tick ? GREY : 0x666c77) : EDGE);
+    }
+    if (j < ring) {
+      for (int i = -6; i <= 6; i++)
+        orbit_dot(s[16+j]+i, radius, 7, s[19+j] ? shade(accent, 70) : 0x60636b);
+    }
   }
-  // The highlighted arc covers exactly three valid positions. Its markers
-  // stay visible beneath the player when both are on the same lane.
-  for (int i = -17; i <= 17; i++) {
-    dot(sector + i, target - 5, 5, accent);
-    dot(sector + i, target + 5, 5, accent);
-    dot(sector + i, pulse, 4, aligned ? WHITE : accent);
+  // Leave a gap down the center of the white gate for the moving marker.
+  for (int i = -span; i <= span; i++) {
+    orbit_dot(target+i, r-12, 4, WHITE);
+    orbit_dot(target+i, r+12, 4, WHITE);
   }
-  for (int i = -12; i <= 12; i += 12)
-    dot(sector + i, target, 6, WHITE);
-  int radius = s[9] ? OUTER : INNER;
-  dot(player, radius, 22, BLACK);
-  dot(player, radius, 16, WHITE);
-  dot(player, radius, 6, aligned ? accent : BLACK);
-  char beat[12];
-  int tenths = (s[4] - s[3] + 99) / 100;
-  snprintf(beat, sizeof beat, "%d.%d", tenths / 10, tenths % 10);
-  gfx_text(237, 247, 49, 2, s[6] < 0 ? accent : WHITE, 100, beat);
-  gfx_text(244, 276, 16, 2, aligned ? WHITE : accent, 95,
-           aligned ? "ON TARGET" : s[11] ? "OUTER ARC" : "INNER ARC");
-  score(s, accent, "Shift");
-  gfx_text(574, 295, 17, 2, GREY, 200, "LIVES");
-  for (int i = 0; i < 3; i++)
-    gfx_slash(578 + 28 * i, 310, 18, 24, 9, i < s[7] ? accent : EDGE);
-  game_hint(d, "Turn into the arc   ·   Press to shift lanes   ·   Hold to pause");
+  for (int j = -12; j <= 12; j += 3) {
+    orbit_dot(target-span, r+j, 4, WHITE);
+    orbit_dot(target+span, r+j, 4, WHITE);
+  }
+  for (int i = 24; i > 6; i--)
+    orbit_dot(angle-i, r, 6, shade(accent, 8 + (24-i)*3));
+  for (int i = -6; i <= 6; i++) orbit_dot(angle+i, r, 12, accent);
+  orbit_dot(angle, r, 5, WHITE);
+  char text[32];
+  if (stopped) {
+    if (s[12]) snprintf(text, sizeof text, "+%d", s[12]);
+    else snprintf(text, sizeof text, "MISS");
+  } else snprintf(text, sizeof text, "%02d", ring+1);
+  gfx_aligned(207, 247, stopped ? 39 : 56, 2, stopped && !s[12] ? GREY : WHITE, 154, text, 1);
+  if (stopped && s[12]) snprintf(text, sizeof text, "%+d ms", s[13]);
+  else snprintf(text, sizeof text, "%s", stopped ? "OFF TARGET" :
+                aligned ? "PRESS" : ring == 0 ? "OUTER" : ring == 1 ? "MIDDLE" : "INNER");
+  gfx_aligned(213, 273, 16, 2, aligned ? accent : GREY, 142, text, 1);
+  score(s, accent, stopped ? "Locked" : "Stop");
+  for (int i = 0; i < 3; i++) {
+    const char *label = i == 0 ? "OUTER" : i == 1 ? "MIDDLE" : "INNER";
+    int y = 287 + 29*i;
+    gfx_text(574, y, 16, 2, i == ring && !done ? WHITE : GREY, 110, label);
+    if (s[19+i] >= 0) snprintf(text, sizeof text, "%04d", s[19+i]);
+    else snprintf(text, sizeof text, "%s", i == ring ? "LIVE" : "----");
+    gfx_aligned(686, y, 17, 2, s[19+i] > 0 || i == ring ? accent : EDGE, 86, text, 2);
+  }
+  if (done)
+    gfx_aligned(26, 459, 18, 2, WHITE, 748, "Press to play again", 1);
+  else game_hint(d, "Press when the red arc enters the white target");
 }

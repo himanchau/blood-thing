@@ -42,16 +42,13 @@ priv fn update(mut deck: Deck, e: Gesture, settings: Settings, local: bool) -> h
     for app in mut deck.apps {
         if app.menu.id != e.app { continue }
         if local && (e.action == "read" || (e.action == "press" && e.app == "relay")) {
-            if e.app == "spotify" && e.opening && e.action == "read" {
-                app.channels[0].dial = "seek"
-            }
             if e.app == "relay" {
                 let now = std.time.wall_ns()
                 let agent = app.channels[app.index].id.starts_with("agent:")
                 let cached = agent && (e.action == "press" || now < deck.terminal_refresh)
                 if !refresh_relay(mut app, cached) { return http.Response.status(503) }
                 if !cached { deck.terminal_refresh = now + 15_000_000_000 }
-            } else if !refresh_local(mut app, e.opening) { return http.Response.status(503) }
+            } else if !refresh_local(mut app, e) { return http.Response.status(503) }
         }
         let note = ""
         if e.action == "save" && e.live == app.live && e.selected == app.channels[app.index].id && e.app != "companion" {
@@ -152,13 +149,16 @@ priv layer Host(move address: str, move settings: Settings, move boot: str, loca
         }
         reply.with_header("Cache-Control", "no-store")
             .with_header("X-Content-Type-Options", "nosniff")
-            .with_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https://i.scdn.co/image/; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+            .with_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https://i.scdn.co/image/ https://image-cdn-ak.spotifycdn.com/image/ https://image-cdn-fa.spotifycdn.com/image/ https://mosaic.scdn.co/; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     }
 }
 
 pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len() > 0 && (args[0] == "usb-list" || args[0] == "usb-verify") {
+            return usb_setup(args)?
+        }
         if args.len() == 2 && args[0] == "new-app" { return scaffold(args[1])? }
         if args.len() > 0 && (args[0] == "mcp" || args[0] == "display" || args[0] == "question") {
             provide { tls.Disabled, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {

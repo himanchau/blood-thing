@@ -137,6 +137,22 @@ class Records(unittest.TestCase):
         with self.assertRaises(ValueError):
             packets("a" * 87388)
 
+    def test_switcher_grid_packing_and_limits(self):
+        tiles = [base64.b64encode(bytes([i + 1]) * 2592).decode() for i in range(14)]
+        page = switcher_page({"app": "mac", "icons": tiles})
+        self.assertTrue(page["id"].startswith("icons-g-"))
+        self.assertEqual(len(page["bytes"]), 41472)
+        for i in range(14):
+            start = ((i // 4) * 144 + (i % 4)) * 72
+            self.assertEqual(page["bytes"][start : start + 72], bytes([i + 1]) * 72)
+        volume = switcher_page({"app": "mac", "icons": tiles[:-1] + [""]})
+        self.assertNotEqual(page["id"], volume["id"])
+        self.assertEqual(volume["volume"], 14)
+        large = base64.b64encode(b"x" * 4608).decode()
+        for bad in [tiles + [""], [large] * 8, [tiles[0], large], [large, tiles[0]]]:
+            with self.assertRaises(ValueError):
+                switcher_page({"app": "mac", "icons": bad})
+
     def test_private_radio_file(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "radio.json"
@@ -317,6 +333,25 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         await settle()
         self.assertEqual(sum(path == "/input" for path, _ in self.calls), 1)
 
+    async def test_grid_transfer_cancels_stale_page_on_swap(self):
+        def grid(n):
+            icon = base64.b64encode(bytes([n]) * 2592).decode()
+            return {**frame("mac"), "icons": [icon] * 14, "count": 28, "index": n * 14}
+
+        self.session.receive("CAP\tMEDIA1")
+        self.session.receive("CAP\tGRID14")
+        self.reply["read"] = grid(0)
+        await self.open("mac")
+        self.assertTrue(self.calls[-1][1]["grid14"])
+        self.assertTrue(any(m.startswith("ART\ticons-g-") for m in self.sent))
+        boundary = len(self.sent)
+        second = grid(1)
+        self.session.publish(second, 1)
+        await asyncio.gather(*self.session.tasks)
+        blocks = [m.split("\t") for m in self.sent[boundary:] if m.startswith("ART\t")]
+        self.assertEqual([int(b[2]) for b in blocks], list(range(0, 41472, 1728)))
+        self.assertEqual({b[1] for b in blocks}, {switcher_page(second)["id"]})
+
     async def test_spotify_merge_and_capabilities(self):
         song = frame("spotify", transport=True, dial="seek", status_hint=True)
         self.reply.update(read=song, turn=song, hold=song)
@@ -365,6 +400,13 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             cast.return_value.ack.assert_called_once()
             self.session.receive("COVER")
             cast.return_value.stop.assert_called_once()
+
+    async def test_rolling_clip_is_not_truncated_after_five_minutes(self):
+        r = asyncio.StreamReader()
+        r.feed_data(b"DKIF" + bytes(4) + b"VP80" + bytes(20)
+                    + (struct.pack("<IQ", 3, 0) + b"abc") * 9000)
+        r.feed_eof()
+        self.assertEqual(len([f async for f in frames(r, rolling=True)]), 9000)
 
     async def test_one_use_local_url_and_bounded_ivf_input(self):
         with tempfile.TemporaryDirectory() as directory:

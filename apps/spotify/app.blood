@@ -23,7 +23,7 @@ priv fn spotify_next(mode: str, action: str) -> str {
 }
 
 priv fn spotify_exchange(mut app: App, action: str, delta: i64) -> bool needs { std.sys.Process } {
-    let selected = app.channels[0].id.clone()
+    let selected = app.channels[app.index].id.clone()
     let cmd = std.sys.argv_command(["/usr/bin/osascript", "-l", "JavaScript", "apps/spotify/spotify.js", action.clone(), "$delta", selected.clone()])
     cmd.stdout = std.sys.Stream.Capture
     std.sys.timeout(mut cmd, 2_500_000_000)
@@ -43,18 +43,159 @@ priv fn spotify_exchange(mut app: App, action: str, delta: i64) -> bool needs { 
         spotify_mode(mut row, if keep { mode } else { "seek" })
     }
     app.detail = row.transport && row.dial != "seek"
-    app.channels[0] = move row
+    app.index = 0
+    app.channels = [move row]
     app.live = true
     true
 }
 
-pub fn refresh_spotify(mut app: App) -> bool needs { std.sys.Env, std.sys.Process } {
+// Keep wheel turns in Blood. Only a refresh, pin or explicit playback
+// request crosses into the Mac helpers. Never pass a client-supplied URI.
+priv fn spotify_section(id: str) -> bool {
+    id == "section:recent" || id == "section:liked" || id == "section:playlists"
+}
+
+pub fn spotify_sleeve(row: Channel) -> str {
+    if row.title == "Back to library" && spotify_section(row.id) { return "back" }
+    if spotify_section(row.id) { return row.id.clone() }
+    if !row.artwork.is_empty() { return row.artwork.clone() }
+    "sleeve"
+}
+
+priv fn open_section(mut app: App, group: Channel, rows: Vec<Channel>) {
+    let back = Channel { id: group.id.clone(), title: "Back to library", dial: "browse",
+        label: group.title.clone(), command: true, status_hint: true, status: "Click to return" }
+    if rows.is_empty() { back.subtitle = "Nothing here yet" }
+    let list: Vec<Channel> = [move back]
+    for row in rows { list.push(row.clone()) }
+    app.index = if list.len() > 1 { 1 } else { 0 }
+    app.channels = move list
+    app.detail = true
+}
+
+priv fn library_rows(tool: str, current: Channel, favorite: str) -> Option<Vec<Channel>> needs { std.sys.Process } {
+    if !tool.starts_with("/") { return .None }
+    let action = if spotify_section(favorite) { favorite.clone() } else if favorite.is_empty() { "list" } else { "favorite" }
+    let track = if current.transport { current.id.clone() } else { "" }
+    let raw = run_program([tool.clone(), action, favorite.clone(), track,
+        current.title.clone(), current.subtitle.clone(), current.artwork.clone()]) ?? return .None
+    let rows = std.json.decode<Vec<Channel>>(raw) ?? return .None
+    if rows.len() > 250 { return .None }
+    for row in mut rows {
+        if (!row.id.starts_with("pick:spotify:") && (spotify_section(favorite) || !spotify_section(row.id))) || row.id.len() > 64 ||
+            row.title.is_empty() || row.title.len() > 240 || row.subtitle.len() > 240 { return .None }
+        row.command = true
+        row.status_hint = true
+    }
+    .Some(move rows)
+}
+
+priv fn browse_spotify(mut app: App, rows: Vec<Channel>, selected: str) {
+    let first = app.channels[0].clone()
+    first.dial = "browse"
+    first.command = true
+    first.status_hint = true
+    first.status = "Turn for library  ·  Click to start"
+    if first.transport {
+        first.label = if first.on { "Now playing" } else { "Resume" }
+        first.status = if first.on { "Turn for library  ·  Click for player" } else { "Turn for library  ·  Click to resume" }
+        first.transport = false
+        first.level = .None
+        first.metrics = []
+    }
+    let list: Vec<Channel> = [move first]
+    // Make a linked library visible immediately on open or Back. The
+    // previous detent still reaches Resume, including after a refresh.
+    app.index = if selected.is_empty() && !rows.is_empty() && spotify_section(rows[0].id) { 1 } else { 0 }
+    for row in rows {
+        if row.id == selected { app.index = list.len() }
+        list.push(row.clone())
+    }
+    if rows.is_empty() {
+        list.push(Channel { id: "empty", dial: "browse", label: "Favorites",
+            title: "Add a favorite", subtitle: "Use Add Spotify Favorite in Dash on Mac",
+            status: "Recent tracks appear here as you listen", status_hint: true })
+    }
+    app.channels = move list
+    app.detail = false
+}
+
+pub fn refresh_spotify(mut app: App, opening: bool) -> bool needs { std.sys.Env, std.sys.Process } {
     if (std.sys.Env.var("BLOOD_THING_SPOTIFY") ?? "") != "1" { return true }
+    let tool = std.sys.Env.var("DASH_SPOTIFY_LIBRARY") ?? ""
+    // Keep a stable list while browsing. Leave the section to pick up a new sync.
+    if !opening && spotify_section(app.channels[0].id) { return true }
+    let selected = if opening { "" } else { app.channels[app.index].id.clone() }
+    let browsing = !opening && app.channels[0].dial == "browse"
+    if opening { app.channels[0].dial = "seek" }
     if !spotify_exchange(mut app, "read", 0) {
         app = app_spotify()
         return false
     }
+    if tool.is_empty() { return true }
+    if browsing || !app.channels[0].transport || (opening && !app.channels[0].on) {
+        let rows = library_rows(tool, app.channels[0], "") ?? return true
+        browse_spotify(mut app, rows, selected)
+    } else {
+        library_player(mut app)
+    }
     true
+}
+
+priv fn library_player(mut app: App) {
+    // Detail makes Back reach the host on already installed displays.
+    app.detail = true
+    if app.channels[0].dial == "seek" {
+        app.channels[0].status = "Scrub  ·  Hold for volume  ·  Back for library"
+    }
+}
+
+priv fn browse_input(mut app: App, event: Gesture, tool: str) -> str needs { std.sys.Process } {
+    if event.action == "turn" || event.action == "hold_turn" {
+        let count = app.channels.len().to_i64()
+        let delta = std.num.clamp(event.delta, -100, 100)
+        app.index = (((app.index.to_i64() + delta) % count + count) % count).to_u64()
+        return ""
+    }
+    let row = app.channels[app.index].clone()
+    let section = app.channels[0].id.clone()
+    if spotify_section(section) {
+        if event.action == "back" || (event.action == "press" && app.index == 0) {
+            if !spotify_exchange(mut app, "read", 0) { return "Check Spotify on the Mac" }
+            let rows = library_rows(tool, app.channels[0], "") ?? []
+            browse_spotify(mut app, rows, section)
+            return ""
+        }
+        if event.action != "press" { return "" }
+    } else if event.action == "press" && spotify_section(row.id) {
+        let rows = library_rows(tool, app.channels[0], row.id) ?? return "Sync Spotify from Dash on Mac"
+        open_section(mut app, row, rows)
+        return ""
+    }
+    if event.action == "back" { return "" }
+    if row.id == "empty" { return "Add a Spotify link from the Dash menu" }
+    if event.action == "hold" && row.id.starts_with("pick:") {
+        let old = row.id.clone()
+        let saved = row.label == "Favorites"
+        let rows = library_rows(tool, app.channels[0], old) ?? return "Could not update Favorites"
+        browse_spotify(mut app, rows, old)
+        return if saved { "Removed from Favorites" } else { "Added to Favorites" }
+    }
+    if event.action != "press" { return "" }
+    let action = if row.id.starts_with("pick:") { "pick" }
+        else if row.id == "launch" || row.id == "idle" { "launch" }
+        else if row.on { "read" } else { "toggle" }
+    let picked = row.clone()
+    if !spotify_exchange(mut app, action, 0) { return "Check Spotify and Mac Automation access" }
+    if action == "pick" && app.channels[0].id == "starting" {
+        app.channels[0].title = picked.title.clone()
+        app.channels[0].subtitle = picked.subtitle.clone()
+        app.channels[0].artwork = picked.artwork.clone()
+        app.channels[0].status = "Starting playback…"
+        app.channels[0].command = false
+    }
+    library_player(mut app)
+    ""
 }
 
 priv fn spotify_action(action: str, seek: bool, playing: bool, launch: bool) -> str {
@@ -68,13 +209,21 @@ priv fn spotify_action(action: str, seek: bool, playing: bool, launch: bool) -> 
     }
 }
 
-pub fn spotify_input(mut app: App, event: Gesture) -> str needs { std.sys.Process } {
+pub fn spotify_input(mut app: App, event: Gesture) -> str needs { std.sys.Process, std.sys.Env } {
     if !app.live { return "Connect Spotify on the Mac" }
+    let tool = std.sys.Env.var("DASH_SPOTIFY_LIBRARY") ?? ""
+    if app.channels[0].dial == "browse" { return browse_input(mut app, event, tool) }
     let row = app.channels[0]
+    if row.transport && row.dial == "seek" && event.action == "back" && !tool.is_empty() {
+        let rows = library_rows(tool, row, "") ?? return "Library unavailable"
+        browse_spotify(mut app, rows, "")
+        return ""
+    }
     if row.transport && (event.action == "hold" || event.action == "back") {
         let mode = spotify_next(row.dial, event.action)
         app.detail = mode != "seek"
         spotify_mode(mut app.channels[0], mode)
+        if !tool.is_empty() { library_player(mut app) }
         return ""
     }
     let action = if row.dial == "tracks" && event.action == "turn" {
@@ -84,6 +233,7 @@ pub fn spotify_input(mut app: App, event: Gesture) -> str needs { std.sys.Proces
     if !spotify_exchange(mut app, action, std.num.clamp(event.delta, -100, 100)) {
         return "Check Spotify and Mac Automation access"
     }
+    if !tool.is_empty() { library_player(mut app) }
     ""
 }
 
@@ -97,4 +247,38 @@ test "Spotify controls remain inert offline and hold does not pause" {
     assert spotify_action("hold", false, true, false) == ""
     assert spotify_action("turn", true, true, false) == "seek"
     assert spotify_action("turn", false, true, false) == "volume"
+}
+
+test "Spotify library keeps the selected URI across reordering and clears a removed choice" {
+    let app = app_spotify()
+    app.channels[0].transport = true
+    app.channels[0].level = .Some(72)
+    let one = Channel { id: "pick:one", title: "One" }
+    let two = Channel { id: "pick:two", title: "Two" }
+    browse_spotify(mut app, [one.clone(), two.clone()], "pick:two")
+    assert app.index == 2 && !app.detail
+    assert !app.channels[0].transport && app.channels[0].level.is_none()
+    browse_spotify(mut app, [two.clone(), one.clone()], "pick:two")
+    assert app.index == 1
+    browse_spotify(mut app, [one.clone()], "pick:two")
+    assert app.index == 0
+    browse_spotify(mut app, [], "")
+    assert app.channels[1].id == "empty"
+}
+
+test "Spotify account lists select the first track and keep a return row for empty lists" {
+    let app = app_spotify()
+    let group = Channel { id: "section:liked", title: "Liked Songs" }
+    assert spotify_section(group.id) && !spotify_section("section:other")
+    browse_spotify(mut app, [group.clone()], "")
+    assert app.index == 1 && app.channels[app.index].id == group.id
+    let resume = app.channels[0].id.clone()
+    browse_spotify(mut app, [group.clone()], resume)
+    assert app.index == 0
+    open_section(mut app, group, [Channel { id: "pick:track", title: "Track" }])
+    assert app.detail && app.index == 1 && app.channels[0].id == group.id
+    assert spotify_sleeve(app.channels[0]) == "back"
+    assert spotify_sleeve(group) == "section:liked"
+    open_section(mut app, group, [])
+    assert app.detail && app.index == 0 && app.channels[0].title == "Back to library"
 }

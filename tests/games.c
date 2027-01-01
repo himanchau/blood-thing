@@ -53,6 +53,68 @@ static void action(Deck *d, int kind, int delta) {
   gesture(d, (struct input_action){.kind = kind, .value = delta});
 }
 
+// Exercise the actual queue and wheel protocol without a decoder dependency.
+static void video_stream(Deck *d) {
+  unsigned char frame[4096] = {16, 0, 0, 0x9d, 1, 0x2a, 128, 2, 104, 1};
+  struct Cast *c = d->cast = cast_buffer(24, CAST_CLIP);
+  assert(c);
+  frame[0] = 17;
+  assert(!cast_append(d, frame, sizeof frame)); // must start on a keyframe
+  for (int i=0; i<20000; ++i) {
+    frame[0] = i % 12 ? 17 : 16;
+    assert(cast_append(d, frame, sizeof frame));
+    assert(c->size <= CAST_LIMIT && c->count - c->first <= c->slots);
+    assert(!(cast_packet(c, c->first)->data[0] & 1));
+    if (c->count - c->next >= 240) {
+      assert(c->waiting == 1);
+      c->next++;
+      cast_credit(d);
+      assert(!c->waiting);
+    }
+  }
+  assert(c->first > 0 && c->count == 20000);
+  cast_control(d, 0);
+  assert(c->paused);
+  for (int i=0; i<CAST_IN_FLIGHT; ++i)
+    assert(cast_append(d, frame, sizeof frame));
+  assert(c->waiting == CAST_IN_FLIGHT && !cast_append(d, frame, sizeof frame));
+  cast_control(d, -100);
+  assert(c->next == c->first && c->seek == c->first);
+  cast_control(d, 100);
+  assert(c->seek == c->count - 1);
+  cast_control(d, 0);
+  assert(!c->paused && !c->waiting);
+  cast_free(d);
+
+  int pair[2];
+  assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+  d->peer = pair[0];
+  d->mirror = 1;
+  d->cast = cast_buffer(24, CAST_LIVE);
+  assert(d->cast);
+  action(d, INPUT_PRESS, 0);
+  action(d, INPUT_TURN, -1);
+  action(d, INPUT_TURN, 2);
+  d->mirror = 2;
+  gesture(d, (struct input_action){.kind = INPUT_TAP, .x = 12, .y = 12});
+  gesture(d, (struct input_action){.kind = INPUT_TAP, .x = 400, .y = 240});
+  gesture(d, (struct input_action){.kind = INPUT_TAP, .x = 790, .y = 465});
+  assert(!d->menu && !d->cast->paused && d->cast->seek == -1);
+  char actual[120] = {0};
+  const char expected[] = "CAST\tTOGGLE\nCAST\tSEEK\t5\nCAST\tSEEK\t-10\n"
+                          "CAST\tSEEK\t-5\nCAST\tTOGGLE\nCAST\tSEEK\t5\n";
+  assert(recv(pair[1],actual,sizeof actual,MSG_DONTWAIT)==sizeof expected-1);
+  assert(!strcmp(actual,expected));
+  frame[0] = 16;
+  assert(cast_append(d,frame,sizeof frame) && cast_append(d,frame,sizeof frame));
+  assert(!cast_append(d,frame,sizeof frame)); // no ACK before decode
+  char end[] = "VEND\tPlayer closed";
+  assert(record(d,end) && !d->cast && !d->mirror && !strcmp(d->note,"Player closed"));
+  d->peer = -1;
+  close(pair[0]);
+  close(pair[1]);
+}
+
 int main(void) {
   static Channel row = {.level = -1, .step = 1};
   static Catalog cat = {.count = 2, .accent = 0xff383d, .apps = {
@@ -67,17 +129,20 @@ int main(void) {
   action(&launcher, INPUT_TURN, -1);
   assert(!launcher.intro && launcher.highlight == 1 && launcher.pose[0] == 0);
   tick(&launcher, 0.225);
-  assert(launcher.spinning && launcher.pose[4] == -750);
+  assert(!launcher.spinning && launcher.eye_dx == 5 && !launcher.pose[4]);
   action(&launcher, INPUT_TURN, 1);
-  assert(!launcher.highlight && launcher.pose[6] == -1);
+  assert(!launcher.highlight && launcher.eye_dx == -5);
+  tick(&launcher, 0.51);
+  assert(launcher.eye_dx < 0 && launcher.eye_dx > -5);
   tick(&launcher, 0.95);
+  assert(!launcher.eye_dx);
   assert(!launcher.spinning && launcher.dirty && !launcher.pose[4]);
   launcher.dirty = 0;
   tick(&launcher, 1.0);
   assert(!launcher.dirty);
   launcher.reverse = 1;
   action(&launcher, INPUT_TURN, -1);
-  assert(launcher.pose[6] == 1 && launcher.highlight == cat.count);
+  assert(launcher.eye_dx == 5 && launcher.highlight == cat.count);
   assert(!game_tick(&d) && game_draw(&d, 0));
   action(&d, INPUT_PRESS, 0);
   action(&d, INPUT_TURN, -1); // Clockwise goes right.
@@ -103,19 +168,32 @@ int main(void) {
   assert(d.active == 1 && !d.menu && !game_tick(&d) && game_draw(&d, 0));
   action(&d, INPUT_PRESS, 0);
   assert(game_tick(&d));
-  action(&d, INPUT_TURN, -4);
-  for (int i = 0; i < 160; i++) {
-    d.now += 0.017;
-    assert(game_tick(&d) && game_draw(&d, 60));
+  // One click per ring. Turns cannot steer, a second click during
+  // feedback cannot skip a ring, and the third stop ends the run.
+  for (int i = 0; i < 3; i++) {
+    assert(rounds[1][7] == i);
+    int old = rounds[1][8];
+    action(&d, INPUT_TURN, INT_MIN);
+    assert(rounds[1][8] == old);
+    int target = i == 2 ? 960 : 1080;
+    while (rounds[1][3] < target) {
+      d.now += 0.016;
+      assert(game_tick(&d) && game_draw(&d, 60));
+    }
+    action(&d, INPUT_PRESS, 0);
+    assert(rounds[1][19+i] >= 900 && game_draw(&d, 60));
+    if (i < 2) {
+      action(&d, INPUT_PRESS, 0);
+      assert(rounds[1][7] == i);
+      for (int j = 0; j < 43; j++) {
+        d.now += 0.016;
+        assert(game_tick(&d) && game_draw(&d, 60));
+      }
+    }
   }
-  assert(rounds[1][1] == 10);
+  assert(rounds[1][0] == 5 && !game_tick(&d) && rounds[1][1] >= 2700);
   action(&d, INPUT_PRESS, 0);
-  assert(rounds[1][9] == 0);
-  action(&d, INPUT_HOLD, 0);
-  assert(!game_tick(&d) && rounds[1][0] == 3);
-  action(&d, INPUT_PRESS, 0);
-  for (int i = 0; i < 100; i++) action(&d, INPUT_TURN, INT_MIN);
-  assert(rounds[1][8] >= 0 && rounds[1][8] < 24);
+  assert(game_tick(&d) && rounds[1][7] == 0);
   action(&d, INPUT_EXIT, 0);
   assert(!game_tick(&d) && d.settings && !game_draw(&d, 0) && !d.quit);
   // Verify a full-size cover, an interrupted transfer and optimistic
@@ -142,7 +220,7 @@ int main(void) {
     snprintf(buf,sizeof buf,"ART\ttest\t%d\t%s",1728*i,payload);
     assert(record(&d,buf) && d.cover_revision==(unsigned)(i==23));
   }
-  assert(d.cover_used==sizeof d.cover);
+  assert(d.cover_used==ART_BYTES);
   payload[201]='!';
   snprintf(buf,sizeof buf,"ART\ttest\t0\t%s",payload);
   assert(record(&d,buf) && d.cover_used==0);
@@ -188,10 +266,77 @@ int main(void) {
   tick(&d,116.0);
   action(&d,INPUT_TURN,1);
   assert(!hint_strength(&d));
+  // Interleaved sleeve transfers survive navigation and repeated reads.
+  open_app(&d,0);
+  d.connected = 1;
+  const char *covers[] = {"lp-000000000000000000000001","lp-000000000000000000000002"};
+  const char *shelf = "D\tspotify\t0\t1\t4\tLeft\tRight\t\tpick:test\tLiked Songs\tTitle\tArtist\t\t\t-1\t1\t0\t33\t%s\t%s\tback";
+  snprintf(buf,sizeof buf,shelf,covers[0],covers[1]);
+  assert(record(&d,buf));
+  int first=sleeve_slot(&d,covers[0]), second=sleeve_slot(&d,covers[1]);
+  assert(first>=0 && second>=0 && first!=second);
+  double since=d.title_since;
+  for (int i=0; i<24; i++) {
+    for (int j=0; j<2; j++) {
+      memset(payload,'A'+j,2304);
+      snprintf(buf,sizeof buf,"ART\t%s\t%d\t%s",covers[j],1728*i,payload);
+      assert(record(&d,buf));
+    }
+  }
+  tick(&d,118.0);
+  snprintf(buf,sizeof buf,shelf,covers[1],covers[0]);
+  assert(record(&d,buf) && d.title_since==since);
+  assert(sleeve_slot(&d,covers[1])==second && d.sleeves[second].used==ART_BYTES);
+  assert(sleeve_slot(&d,covers[0])==first && d.sleeves[first].used==ART_BYTES);
+  assert(d.cover[first*ART_BYTES]==0 && d.cover[second*ART_BYTES]==4);
+  // A player that already has the selected album must not request or
+  // discard the shelf on entry, exit or a change of track on that album.
+  snprintf(buf,sizeof buf,"D\tspotify\t0\t0\t1\t\t\t\ttrack\tPlaying\tTitle\tArtist\t\t\t50\t2\t1\t34\t%s\t50%% vol\t0:00 / 1:00",covers[0]);
+  assert(record(&d,buf) && sleeve_slot(&d,covers[0])==first && d.sleeves[first].used==ART_BYTES);
+  snprintf(buf,sizeof buf,shelf,covers[0],covers[1]);
+  assert(record(&d,buf) && d.sleeves[second].used==ART_BYTES);
+  memset(payload,'A',2304);
+  strcpy(cat.apps[0].id, "mac");
+  open_app(&d,0);
+  const char grid[] = "D\tmac\t0\t0\t14\t\t\t\teditor\tRunning\tTest\t\t\t\t-1\t2\t1\t1\t\t0\ticons-g-fixture";
+  strcpy(buf,grid);
+  assert(record(&d,buf) && !d.cover_used);
+  payload[201]='A';
+  for (int i=0; i<24; i++) {
+    snprintf(buf,sizeof buf,"ART\ticons-g-fixture\t%d\t%s",1728*i,payload);
+    assert(record(&d,buf));
+  }
+  assert(d.cover_used==ART_BYTES);
+  open_app(&d,0);
+  strcpy(buf,grid);
+  assert(record(&d,buf) && d.cover_used==ART_BYTES);
+  snprintf(buf,sizeof buf,"ART\ticons-g-fixture\t0\t%s",payload);
+  assert(record(&d,buf) && d.cover_used==ART_BYTES);
+  strcpy(buf,grid);
+  buf[strlen(buf)-1]='X';
+  assert(record(&d,buf) && !d.cover_used);
+  const char hd[] = "D\tmac\t0\t0\t14\t\t\t\teditor\tRunning\tTest\t\t\t\t-1\t2\t1\t1\t\t0\ticons-g-h-fixture";
+  strcpy(buf,hd);
+  assert(record(&d,buf) && !d.cover_used && art_bytes(&d)==GRID72_BYTES);
+  unsigned rev=d.cover_revision;
+  for (int i=0; i<96; i++) {
+    assert(d.cover_revision==rev);
+    snprintf(buf,sizeof buf,"ART\ticons-g-h-fixture\t%d\t%s",1728*i,payload);
+    assert(record(&d,buf));
+  }
+  assert(d.cover_revision==rev+1 && d.cover_used==GRID72_BYTES);
+  // A non-artwork app may replace the remote metadata between visits.
+  strcpy(d.remote.metric[2], "other");
+  open_app(&d,0);
+  strcpy(buf,hd);
+  assert(record(&d,buf) && d.cover_used==GRID72_BYTES);
   strcpy(cat.apps[0].id, "video");
   open_app(&d,0);
   char media[] = "D\tvideo\t0\t0\t1\t\t\t\tmedia\tPlaying\tTest\tMac\t\tClick to mirror\t20\t1\t1\t66\t0:06\t\t0:30";
   assert(record(&d, media));
+  action(&d,INPUT_PRESS,0);
+  assert(!d.mirror); // A normal playback click never starts screen capture.
+  d.remote.flags |= 1;
   action(&d,INPUT_PRESS,0);
   assert(d.mirror==1);
   char invalid[] = "V\t0\t90000\tAAAA";
@@ -199,6 +344,7 @@ int main(void) {
   action(&d,INPUT_PRESS,0);
   action(&d,INPUT_BACK,0);
   assert(!d.mirror && !d.menu);
+  video_stream(&d);
   d.dash = 1;
   strcpy(cat.apps[0].id, "bloom");
   open_app(&d, 0);

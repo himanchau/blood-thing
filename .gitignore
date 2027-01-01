@@ -20,6 +20,8 @@ __pycache__/
 !.env.example
 *.key
 *.pem
+*.dashlink
+*.dmg
 adbkey*
 radio.json
 paired-device
@@ -35,6 +37,7 @@ paired-device
 # Production assets and prototypes live only in the working copy.
 /launch/
 /experiments/
+/scripts/diagnostics/usb-video/
 /docs/mascots.*
 /docs/dash.gif
 /docs/dash-options.gif

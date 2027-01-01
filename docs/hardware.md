@@ -10,7 +10,7 @@ The default server listens on the IPv4 loopback interface. The optional LAN prev
 
 ## Agents
 
-For Ghostty and agent usage counters, see the [Agents guide](relay.md). [Video](video.md) uses Mac media controls and plays clips queued in Dash Bridge.
+For Ghostty and agent usage counters, see the [Agents guide](relay.md). [Video](video.md) shares a Mac Picture in Picture window or plays a queued clip.
 
 From a project directory in **Apple Terminal**, start each agent in a separate tab with one of these commands. Substitute the local checkout path.
 
@@ -26,8 +26,8 @@ Only installed CLI tools work. The wrapper records the terminal device, child pr
 
 Enable only the adapters you want in the environment that starts the server. Restart after configuration changes. The preview runs without them.
 
-- `BLOOD_THING_MAC=1` enables Switcher, system volume, mute and Now Playing. Switcher reads running application names, process identities and icons. Pressing the dial checks the identity before focusing that running app.
-- `BLOOD_THING_SPOTIFY=1` controls the Spotify desktop app through JavaScript for Automation. After signing in on the Mac, press to open Spotify and resume its queue. The bridge requests the current cover from i.scdn.co, converts it with macOS sips and sends a 144 × 144 RGB565 texture to the device. A spinning record fills in if the artwork is unavailable. macOS may request Automation permission. The host does not download, bundle or stream songs.
+- `BLOOD_THING_MAC=1` enables Switcher, system volume, mute and Now Playing. Switcher reads running application names, process identities and icons. Tap an icon or pause the dial for 200 ms to switch. Dash checks the process identity before focusing the app. Volume changes require explicit input.
+- `BLOOD_THING_SPOTIFY=1` controls the Spotify desktop app through JavaScript for Automation. After signing in on the Mac, press to open Spotify and resume its queue. The Mac app fetches cover images from Spotify’s image servers, downsamples them to 144 × 144 RGB565 textures and sends them to the device. The library shows the selected cover and its neighbors. A gray tile holds each image’s place while it loads or if no art is available. Long titles scroll at a fixed font size. macOS may request Automation permission. The host does not download, bundle or stream songs.
 
 ## Car Thing bring-up
 

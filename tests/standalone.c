@@ -128,6 +128,7 @@ int input_next(int timeout_ms, struct input_action *event) {
   return 1;
 }
 void input_close(void) {}
+void input_press_on_down(int enabled) { (void)enabled; }
 void input_hold_ms(int ms) { (void)ms; }
 uint32_t shell_dash(int32_t boot, int32_t blink, int32_t dir, int32_t dt, int32_t *p, size_t n) {
   (void)boot; (void)blink; (void)dir; (void)dt; (void)p; (void)n;

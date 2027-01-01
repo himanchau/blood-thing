@@ -192,26 +192,28 @@ async function hostRequest(path, body) {
   return res.json()
 }
 
-// Seven 48px RGB565 tiles share the existing bounded cover transport.
+// Seven 48px or fourteen 36px RGB565 tiles share the existing bounded cover transport.
 // Page identity stays stable while the dial moves between those tiles.
 function switcherPage(frame) {
   if (frame.app !== 'mac' || !frame.icons?.length) return null
   const icons = frame.icons
-  if (!Array.isArray(icons) || icons.length > 7)
+  const grid = icons[0]?.length === 3456
+  const side = grid ? 36 : 48, cols = 144 / side, stride = side * 2
+  if (!Array.isArray(icons) || icons.length > (grid ? 14 : 7))
     throw Error('Invalid app strip')
   const bytes = Buffer.alloc(41472)
   for (const [i, icon] of icons.entries()) {
     if (!icon) continue
-    if (typeof icon !== 'string' || icon.length !== 6144)
+    if (typeof icon !== 'string' || icon.length !== side * stride * 4 / 3)
       throw Error('Invalid app icon')
     const tile = Buffer.from(icon, 'base64')
-    if (tile.length !== 4608) throw Error('Invalid app tile')
-    const base = Math.floor(i / 3) * 48 * 288 + (i % 3) * 96
-    for (let y = 0; y < 48; y++)
-      tile.copy(bytes, base + y * 288, y * 96, y * 96 + 96)
+    if (tile.length !== stride * side) throw Error('Invalid app tile')
+    const base = Math.floor(i / cols) * side * 288 + (i % cols) * stride
+    for (let y = 0; y < side; y++)
+      tile.copy(bytes, base + y * 288, y * stride, (y + 1) * stride)
   }
   const id =
-    'icons-' + createHash('sha256').update(bytes).digest('hex').slice(0, 24)
+    (grid ? 'icons-g-' : 'icons-') + createHash('sha256').update(bytes).digest('hex').slice(0, 24)
   return { id, artwork: id, bytes, volume: icons.indexOf('') + 1 }
 }
 
@@ -225,7 +227,7 @@ function frameRecord(frame, seq, catalog, media, hints, page) {
     fields[12] = page.id
   }
   if (!hints) fields[9] &= ~64
-  if (frame.app === 'spotify' && media && frame.item.transport)
+  if (frame.app === 'spotify' && media)
     fields[9] |=
       (frame.item.dial === 'volume' ? 16 : 0) | (frame.detail ? 32 : 0)
   return line(
@@ -282,7 +284,8 @@ export function session(
     mirror?.stop()
     mirror = null
   }
-  let media = false,
+  let grid14 = false,
+    media = false,
     hints = false,
     artwork,
     batch
@@ -312,7 +315,7 @@ export function session(
         )
           return
         send(line('ART', id, i, bytes.subarray(i, i + 1728).toString('base64')))
-        await pause(24)
+        if (!item.bytes || kind !== 'USB') await pause(item.bytes ? 6 : 24)
       }
     } catch {
       job.retry = Date.now() + 30000
@@ -320,6 +323,7 @@ export function session(
   }
   let active = '',
     generation = 0,
+    focusVersion = 0,
     latest,
     online = false,
     minute = -1
@@ -427,6 +431,8 @@ export function session(
     )
       return
     if (action !== 'read' && latest?.live !== true) return
+    if (action !== 'read') focusVersion++
+    const revision = focusVersion
     // Keep one in-flight write and fold adjacent same-direction turns
     // into its successor. Never combine across an input or track boundary.
     const adjustable =
@@ -474,6 +480,7 @@ export function session(
           seq = job.seq
         }
         const body = { app, action, delta }
+        if (app === 'mac' && grid14) body.grid14 = true
         if (
           (app === 'spotify' || app === 'mac') &&
           action === 'read' &&
@@ -508,6 +515,13 @@ export function session(
             send(line('L', app))
           }
           latest = frame
+          if (app === 'mac' && turning && delta && frame.live && !frame.detail &&
+              !frame.note && frame.item.command && frame.item.id !== body.selected) {
+            setTimeout(() => {
+              if (revision === focusVersion && token === generation && latest === frame && !busy)
+                dispatch('mac', 'focus', 0, frame.item.id, seq)
+            }, 200)
+          }
         } catch {
           if (token === generation) {
             stopMirror()
@@ -571,6 +585,7 @@ export function session(
         mirror = capture(send, kind)
       } else if (message === 'CAP\tHINTS1') hints = true
       else if (message === 'CAP\tMEDIA1') media = true
+      else if (message === 'CAP\tGRID14') grid14 = true
       else if (type === 'COVER' && parts.length === 1) {
         stopMirror()
         generation++

@@ -26,16 +26,18 @@ int gfx_text(int x, int baseline, int size, int font, unsigned rgb,
 int gfx_aligned(int x, int baseline, int size, int font, unsigned rgb,
                 int max_width, const char *utf8, int alignment);
 void gfx_switch(int x, int y, int size, unsigned accent, int focus, int slot,
-                const unsigned char *pixels, unsigned revision, int volume);
+                const unsigned char *pixels, unsigned revision, int volume, int grid);
 void gfx_bloom(const unsigned char *intensity);
 void gfx_video(const unsigned char *rgb, int w, int h, unsigned revision);
-void gfx_cover(int x, int y, int size, const unsigned char *pixels, unsigned revision);
+void gfx_cover(int x, int y, int size, const unsigned char *pixels, unsigned revision, int cache, int muted);
+void gfx_sleeve(int x, int y, int size, const char *key, int muted);
+// Returns seconds until the next change, or zero for a static title.
+double gfx_marquee(int x, int baseline, int size, unsigned rgb, int width,
+                    const char *text, int center, double age);
 // Zero strands selects bars, 1..128 selects ribbons.
 void gfx_wave(int x, int y, int w, int h, unsigned rgb, double seconds,
               unsigned index, unsigned strands);
 void gfx_orb(int x, int y, int size, unsigned rgb, double seconds, int index);
-void gfx_record(int x, int y, int size, unsigned rgb, double seconds,
-                int playing);
 void gfx_end(void);
 // Save a top-down binary PPM after gfx_end and before surface_swap.
 int gfx_read(unsigned char *pixels);

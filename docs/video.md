@@ -1,27 +1,18 @@
-# Video and mirroring
+# Video controls and mirroring
 
-## Play a video link on Car Thing
+## Control what’s playing on the Mac
 
-Use the current standalone build and [Dash Bridge](install.md#mac-menu-bar) on a Mac. Install FFmpeg with the libvpx VP8 encoder and optionally media-control for Mac playback controls. Check with `ffmpeg -hide_banner -encoders | grep libvpx`. Casting works over Bluetooth and USB.
+Start a video in a Mac player or browser and press **preset 2**. Click the dial to play or pause. Turn it to seek in five-second steps when the player supports seeking. With only basic media keys available, the dial skips to the previous or next item.
 
-1. In the Dash menu on the Mac, choose **Cast Video…**. Paste a direct HTTPS URL to an MP4 or WebM clip you have permission to play. Click **Queue Video**.
-2. On Car Thing, press **2** and click the wheel. This consumes the queued link. Allow time for the Mac to download the clip before playback starts.
-3. Click to pause or resume, turn to seek five seconds within the buffered video, or press Back to stop. Click after the last frame to replay. Leaving the app or disconnecting the bridge releases the buffer.
+Video and audio play on the Mac. The [Apple silicon preview](mac-app.md) bundles the playback helper. These controls work over USB or Bluetooth without a screen-sharing picker. The browser simulator also controls the Mac player.
 
-Before casting, turning controls previous and next on the Mac. Holding the wheel sends play/pause to the Mac. The browser simulator only controls the Mac player.
+## Developer experiments
 
-### Playback and limits
+Native YouTube playback on Car Thing is still in development.
 
-The tested Car Thing has no internet route. The Mac downloads the clip, converts it to VP8 and transfers compressed packets over the paired connection. The ARM app decodes VP8, schedules frames, draws them with OpenGL ES and handles the wheel locally. It uses no Mac screen capture or browser. This is a Dash-specific feature. It does not implement Google Cast.
+The bridge reserves the `YOUTUBE1` capability for displays with a compatible receiver. Only after such a display requests a handoff does the helper try to identify the active video. It checks Now Playing metadata first. For Chrome, a fallback requires existing Automation access and a unique title match in a normal window. The handoff contains the video ID, elapsed milliseconds and play state. The shipping display does not advertise this capability.
 
-| Paired link | Encoded dimensions | Target frame rate |
-| --- | --- | --- |
-| USB | 640 × 360 | 24 FPS |
-| Bluetooth | 384 × 216 | 20 FPS |
-
-This preview plays silent video only. Limits are 128 MiB per download, a 90-second download timeout, the first five minutes and 24 MiB of compressed data in device RAM. Playback can pause while the buffer fills. A webpage link, subscription player, protected stream or playlist will not work. Use a trusted direct media link. A clip with a private signed URL grants access to anyone who has that URL.
-
-The Mac keeps one local link in `.local/cast.url` with owner-only permissions. The next request consumes the file and rejects links older than 15 minutes. Queueing another link overwrites it. Downloads use temporary storage. URLs stay on the Mac. No cookies or browser login sessions are imported. Earlier device releases can still request their original window capture feature when used with a compatible bridge.
+Older test builds used a Mac window capture helper or queued direct clips. Neither workflow is required to use the playback controls.
 
 ## See Car Thing on your Mac
 

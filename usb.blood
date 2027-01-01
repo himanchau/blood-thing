@@ -1,0 +1,68 @@
+namespace blood_thing
+
+// Only accept one directly attached Car Thing. ADB also lists emulators,
+// TCP peers and phones. Never select a device by its array position.
+priv fn usb_serial(s: str) -> bool {
+    if s.is_empty() || s.len() > 96 || !std.text.is_ascii_alnum(s.byte(0)) { return false }
+    for i in 1..s.len() {
+        let b = s.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != 45 && b != 46 && b != 95 { return false }
+    }
+    true
+}
+
+priv fn usb_target(list: str) -> str {
+    let found = ""
+    for row in list.lines() {
+        let words = std.text.split_whitespace(row)
+        if words.len() < 2 || !usb_serial(words[0]) { continue }
+        let wired = false
+        for token in words {
+            if token.starts_with("usb:") && token.len() > 4 { wired = true }
+        }
+        if !wired || !(words.contains("model:Car_Thing") || words.contains("device:superbird") ||
+                        words.contains("product:spotify-car-thing")) { continue }
+        if words[1] != "device" { return "offline" }
+        if !found.is_empty() { return "multiple" }
+        found = words[0].clone()
+    }
+    if found.is_empty() { return "waiting" }
+    "device $found"
+}
+
+// The app calls usb-list before asking for trust. usb-verify re-enumerates
+// after approval, then checks the installed desktop without claiming the GPU.
+pub fn usb_setup(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let adb = std.sys.Env.var_non_empty("ADB") ?? return 2
+    if !adb.starts_with("/") { return 2 }
+    let command = std.sys.argv_command([adb.clone(), "devices", "-l"])
+    command.stdout = std.sys.Stream.Capture
+    std.sys.timeout(mut command, 12_000_000_000)
+    let listing = std.sys.Process.run(command) ?? return 3
+    let target = usb_target(listing.stdout)
+    if args.len() == 1 && args[0] == "usb-list" {
+        std.sys.Stdio.write_out("$target\n")?
+        return 0
+    }
+    if args.len() != 2 || args[0] != "usb-verify" || !usb_serial(args[1]) ||
+        target != "device ${args[1]}" { return 4 }
+    let probe = std.sys.Fs.read_text("verify-display.sh")?
+    let check = std.sys.argv_command([adb.clone(), "-s", args[1].clone(), "shell", probe.clone()])
+    check.stdout = std.sys.Stream.Capture
+    std.sys.timeout(mut check, 15_000_000_000)
+    let reply = std.sys.Process.run(check) ?? return 5
+    let lines = reply.stdout.trim().lines()
+    if lines.len() != 2 || !lines[0].starts_with("STATUS 1 1 ") || lines[1].trim() != "READY" { return 5 }
+    std.sys.Stdio.write_out("verified\n")?
+    0
+}
+
+test "USB pairing excludes network devices and refuses ambiguous or offline targets" {
+    let wired = "ONE-1 device usb:1-2 device:superbird"
+    assert usb_target("sim:5555 device usb:1 model:Car_Thing\nphone device usb:2 model:Other") == "waiting"
+    assert usb_target("sim device model:Car_Thing") == "waiting"
+    assert usb_target("List of devices attached\n$wired\r\n") == "device ONE-1"
+    assert usb_target("$wired\nTWO device usb:2 model:Car_Thing") == "multiple"
+    assert usb_target("ONE offline usb:1 model:Car_Thing") == "offline"
+    assert !usb_serial("-s") && !usb_serial("a;cmd") && !usb_serial("a\nb")
+}

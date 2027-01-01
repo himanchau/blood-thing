@@ -10,14 +10,14 @@ priv fn run_program(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
     .Some(output.stdout.trim())
 }
 
-pub fn refresh_local(mut app: App, opening: bool) -> bool needs { std.sys.Process, std.sys.Env } {
+pub fn refresh_local(mut app: App, event: Gesture) -> bool needs { std.sys.Process, std.sys.Env } {
     match app.menu.id {
         "video" => {
             if (std.sys.Env.var("BLOOD_THING_MAC") ?? "") != "1" { return true }
             refresh_video(mut app)
         },
-        "mac" => refresh_switcher(mut app, opening),
-        "spotify" => refresh_spotify(mut app),
+        "mac" => refresh_switcher(mut app, event),
+        "spotify" => refresh_spotify(mut app, event.opening),
         _ => true,
     }
 }

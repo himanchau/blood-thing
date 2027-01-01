@@ -89,6 +89,7 @@ static void standby(Deck *d) {
 }
 
 void frame(Deck *d, double fps) {
+  d->title_next = 0;
   if (!d->menu && !d->settings && d->db->apps[d->active].visual == 4 &&
       !strcmp(channel(d)->id, "clock")) {
     standby(d);
@@ -166,7 +167,10 @@ void frame(Deck *d, double fps) {
       s[11] = "Play / Pause";
   }
   if (d->live && !strcmp(app->id, "video")) {
-    s[5] = d->mirror ? "Loading video  ·  Back to cancel" : "Click to cast  ·  Hold for Mac playback";
+    s[5] = d->mirror ? "Loading video  ·  Back to cancel" :
+             c->flags & 1 ? "Click to watch  ·  Hold for Mac playback" :
+             !strcmp(c->label,"Mac media keys") ? "Turn to skip  ·  Click to play or pause" :
+             "Turn to seek  ·  Click to play or pause";
     if (!d->mirror && !(c->flags & 64)) s[5] = "";
   }
   if (app->visual == 2)
@@ -191,7 +195,15 @@ void frame(Deck *d, double fps) {
       !strcmp(app->id, "relay") || !strcmp(app->id, "mac")))
     s[11] = "Apps";
   if (!strcmp(app->id, "spotify") && (c->flags & 1) && d->live)
-    s[11] = "Start";
+    s[11] = !strncmp(c->id, "section:", 8) ? "Open" :
+            !strncmp(c->id, "pick:", 5) ? "Play" : "Start";
+  if (app->visual == 3 && d->live && !(c->flags & 2)) {
+    if (!strcmp(c->id,"starting")) s[11] = "Starting playback…";
+    else if (!strcmp(c->metric[0],"back") || !strcmp(c->title,"Back to library")) s[11] = "Back";
+    else if (!strcmp(c->label,"Now playing")) s[11] = "Player";
+    else if (!strcmp(c->label,"Resume")) s[11] = "Resume";
+    if (v[6] > 1) { s[9] = "Previous"; s[10] = "Next"; }
+  }
   if (!strcmp(app->id, "mac") && d->live) {
     s[5] = c->level < 0 ? "Turn to switch  ·  Hold for volume"
            : app->detail ? "Turn for volume  ·  Hold to mute"
@@ -294,7 +306,10 @@ void frame(Deck *d, double fps) {
         if (!hint_strength(d)) break;
         color = hint_color(d, color);
       }
-      if ((unsigned)a[7] < 104 && s[a[7]][0])
+      if (a[7] == 3 && v[12] == 3 && !d->settings && !d->menu) {
+        double delay = gfx_marquee(x,y,h,color,w,s[3],a[6] & 4,d->now - d->title_since);
+        if (delay > 0) d->title_next = d->now + delay;
+      } else if ((unsigned)a[7] < 104 && s[a[7]][0])
         gfx_aligned(x, y, h, a[6] & 3, color, w, s[a[7]], a[6] >> 2);
       break;
     case 3:
@@ -304,15 +319,24 @@ void frame(Deck *d, double fps) {
     case 4:
       gfx_orb(x, y, w, color, d->now, v[5]);
       break;
-    case 5:
-      if (d->live && d->cover_used == sizeof d->cover)
-        gfx_cover(x, y, w, d->cover, d->cover_revision);
-      else gfx_record(x, y, w, color, d->now, c->on);
+    case 5: {
+      int which = a[7];
+      if ((unsigned)which >= 3) break;
+      const char *key = c->metric[which];
+      int slot = sleeve_slot(d,key);
+      if (!which && d->live && d->cover_used == ART_BYTES)
+        gfx_cover(x,y,w,d->cover,d->cover_revision,0,0);
+      else if (slot >= 0 && d->sleeves[slot].used == ART_BYTES)
+        gfx_cover(x,y,w,d->cover + slot*ART_BYTES,d->sleeves[slot].revision,slot%4+1,which);
+      else {
+        gfx_sleeve(x,y,w,key,which);
+      }
       break;
+    }
     case 8:
       gfx_switch(x, y, w, color, a[6], a[7],
-                 d->cover_used == sizeof d->cover ? d->cover : NULL, d->cover_revision,
-                 a[7] == atoi(c->metric[1]) - 1);
+                 d->cover_used == art_bytes(d) ? d->cover : NULL, d->cover_revision,
+                 a[7] == atoi(c->metric[1]) - 1, art_bytes(d) == GRID72_BYTES ? 2 : !!(v[11] & 128));
       break;
     case 7: {
       int index = a[7] - 20;

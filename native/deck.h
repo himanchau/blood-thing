@@ -22,6 +22,7 @@ typedef struct {
   char id[65], source[33], prompt[101], choices[4][37];
   int total, count, cursor;
 } Card;
+enum { ART_BYTES = 144 * 144 * 2, GRID72_BYTES = 288 * 288 * 2, SLEEVE_COUNT = 12 };
 typedef struct {
   Catalog *db, *local;
   int standalone, peer, broken, uptime, hostTime;
@@ -36,7 +37,12 @@ typedef struct {
   int mic, brightness, adjusting, candidate, light_pending, measured;
   double status_at, media_until;
   int elapsed, duration;
-  unsigned char cover[144 * 144 * 2];
+  // Share the pixel arena with Switcher. Keep nearby and recently played
+  // art resident so reversing the dial or opening a track costs no transfer.
+  unsigned char cover[SLEEVE_COUNT * ART_BYTES];
+  struct Sleeve { char id[28]; unsigned used, revision; double requested; } sleeves[SLEEVE_COUNT];
+  double title_since, title_next;
+  char icon_key[73]; // Last complete Switcher page still resident in cover.
   unsigned cover_used, cover_revision;
   struct Cast *cast;
   int mirror, video_bytes, video_total, video_width, video_height;
@@ -47,6 +53,8 @@ typedef struct {
   Card card;
   double now, changed, expiry, answerAt, hints_at;
 } Deck;
+unsigned art_bytes(const Deck *d);
+int sleeve_slot(const Deck *d, const char *key);
 void deck_send(Deck *d, const char *format, ...);
 const char *deck_clock(const Deck *d, char *digits, size_t size);
 void deck_offline(Deck *d);

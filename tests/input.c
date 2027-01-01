@@ -37,6 +37,11 @@ int main(void) {
   assert(!fire_hold(619, &out) && fire_hold(620, &out) && out.kind == INPUT_HOLD);
   assert(!key(KEY_ENTER, 2, 650) && !key(KEY_ENTER, 1, 700));
   assert(!fire_hold(2000, &out) && !key(KEY_ENTER, 0, 2001));
+  input_press_on_down(1);
+  assert(key(KEY_ENTER, 1, 10) && out.kind == INPUT_PRESS);
+  assert(!key(KEY_ENTER, 1, 10) && !fire_hold(780, &out));
+  input_press_on_down(0);
+  assert(!key(KEY_ENTER, 0, 800));
   input_hold_ms(700);
   assert(!key(KEY_ESC, 1, 10) && !key(KEY_ENTER, 1, 500));
   assert(next_hold() == 1200 && fire_hold(1200, &out) && out.kind == INPUT_HOLD);

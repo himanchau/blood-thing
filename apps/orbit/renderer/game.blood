@@ -1,66 +1,99 @@
 namespace orbit_game
 
-// Orbit: 7 lives, 8 bearing, 9 lane (0 inner, 1 outer), 10 gate bearing,
-// 11 gate lane, 12 consecutive catches. Bearings increase clockwise.
-priv fn orbit_gate(mut s: [i32]) {
-    let offset = (s[8] - s[10] + 24) % 24
-    if (offset <= 1 || offset >= 23) && s[9] == s[11] {
-        s[12] += 1
-        arcade.reward(mut s, if s[12] % 5 == 0 { 20 } else { 10 })
-        s[4] = std.num.max(1150, s[4] - 65)
-    } else {
-        s[7] -= 1
-        s[12] = 0
-        s[6] = -320
-        if s[7] == 0 {
-            s[0] = 4
-            return
-        }
-    }
-    // The next gate is always a few clicks away in either direction.
-    let offset_next = arcade.game_random(mut s, 12)
-    s[10] = (s[8] + (if offset_next < 6 { 3 + offset_next } else { 10 + offset_next })) % 24
-    s[11] = arcade.game_random(mut s, 2)
+// One pass is one revolution. Bearings run clockwise from twelve o'clock.
+// 7 ring, 8 moving arc, 9 launch angle, 10 target, 11 hold frame ms,
+// 12 last points, 13 signed timing error ms, 14 hits, 15 target half-width.
+// 16..18 stopped angles, 19..21 scores (-1 means still to play).
+priv fn ring(mut s: [i32], n: i32) {
+    s[7] = n
+    s[3] = 0
+    s[4] = 2160 - n * 360
+    s[9] = if n == 0 { 240 } else if n == 1 { 12 } else { 96 }
+    s[8] = s[9]
+    s[10] = if n == 0 { 60 } else if n == 1 { 228 } else { 336 }
+    s[11] = 0
+    s[15] = 22
 }
 
-pub fn step(event: i32, delta: i32, elapsed: i32, mut s: [i32]) -> u32 {
-    if s[0] == 0 || (s[0] >= 4 && (event == 2 || event == 3)) {
-        arcade.reset(mut s, 2600)
-        s[7] = 3
-        s[9] = 1
-        s[10] = 4
-        s[11] = 1
+priv fn stop(mut s: [i32], timeout: bool) {
+    let offset = (s[8] - s[10] + 540) % 360 - 180
+    let distance = std.num.max(offset, -offset)
+    s[13] = offset * s[4] / 360
+    s[12] = 0
+    if !timeout && distance <= s[15] {
+        // Center the first pass for 1000. Each extra lap costs 200.
+        let laps = s[3] / s[4]
+        s[12] = 1000 - laps * 200 - distance * 25
+        arcade.reward(mut s, s[12])
+        s[14] += 1
+    } else { s[6] = -320 }
+    let i = s[7].to_u64()
+    s[16 + i] = s[8]
+    s[19 + i] = s[12]
+    s[11] = 680
+    if s[7] == 2 { s[0] = if s[14] == 3 { 5 } else { 4 } }
+}
+
+pub fn step(event: i32, _delta: i32, elapsed: i32, mut s: [i32]) -> u32 {
+    if s[0] == 0 || (s[0] >= 4 && event == 2) {
+        arcade.reset(mut s, 2160)
+        for i in 13..22u64 { s[i] = if i >= 19 { -1 } else { 0 } }
+        ring(mut s, 0)
     }
-    if event == 4 {
+    if event == 4 || event == 3 {
         if s[0] == 2 { s[0] = 3 }
-    } else if event == 2 || event == 3 {
-        if s[0] != 2 { s[0] = 2 }
-        else if event == 2 { s[9] = 1 - s[9] }
-        else { s[0] = 3 }
-    } else if s[0] == 2 && event == 1 && delta != 0 {
-        s[8] = (s[8] + 24 + delta % 24) % 24
+    } else if event == 2 {
+        if s[0] == 1 || s[0] == 3 { s[0] = 2 }
+        else if s[0] == 2 && s[11] == 0 { stop(mut s, false) }
     } else if s[0] == 2 && event == 0 {
-        let _ = arcade.advance(mut s, elapsed)
-        while arcade.tick(mut s) { orbit_gate(mut s) }
+        let ms = std.num.clamp(elapsed, 0, 250)
+        if s[11] > 0 {
+            s[11] -= ms
+            if s[11] > 0 { return 1u32 }
+            ms = -s[11]
+            let next = s[7] + 1
+            ring(mut s, next)
+            s[6] = 0
+        }
+        s[3] += ms
+        s[8] = (s[9] + s[3] * 360 / s[4]) % 360
+        if s[3] >= 3 * s[4] { stop(mut s, true) }
     }
     if s[0] == 2 { 1u32 } else { 0u32 }
 }
 
-test "orbit catches wraparound gates and uses both lanes" {
+test "Orbit gives one stop per ring, carries frame time and retains the best" {
     let s = [0i32; 484]
     assert step(2, 0, 0, mut s) == 1
-    assert step(1, -1, 0, mut s) == 1 && s[8] == 23
-    s[10] = 0
-    s[3] = 2599
-    assert step(0, 0, 1, mut s) == 1 && s[1] == 10 && s[7] == 3
-    assert step(2, 0, 0, mut s) == 1 && s[9] == 0
-    assert step(3, 0, 0, mut s) == 0 && s[0] == 3
-    assert step(2, 0, 0, mut s) == 1
-    for _i in 0..3u64 {
-        s[11] = 1
-        s[3] = s[4] - 1
-        assert step(0, 0, 1, mut s) == (if _i == 2 { 0u32 } else { 1u32 })
+    for i in 0..3u64 {
+        assert s[7] == i.to_i32() && s[3] == 0
+        for _j in 0..4u64 { assert step(0, 0, 230, mut s) == 1 }
+        assert step(0, 0, if i == 2 { 40 } else { 160 }, mut s) == 1
+        assert s[8] == s[10]
+        assert step(2, 0, 0, mut s) == (if i == 2 { 0u32 } else { 1u32 })
+        assert s[19 + i] == 1000
+        if i != 2 {
+            assert step(2, 0, 0, mut s) == 1 && s[11] == 680
+            for _j in 0..4u64 { assert step(0, 0, 170, mut s) == 1 }
+        }
     }
-    assert s[0] == 4 && s[7] == 0
-    assert step(2, 0, 0, mut s) == 1 && s[2] == 10 && s[7] == 3
+    assert s[0] == 5 && s[1] == 3000
+    assert step(2, 0, 0, mut s) == 1 && s[1] == 0 && s[2] == 3000 && s[14] == 0
+}
+
+test "Orbit handles early presses, late laps, pause and automatic misses" {
+    let s = [0i32; 484]
+    assert step(2, 0, 0, mut s) == 1
+    assert step(1, 12, 0, mut s) == 1 && s[8] == 240
+    assert step(4, 0, 0, mut s) == 0
+    assert step(0, 0, 200, mut s) == 0 && s[3] == 0
+    assert step(2, 0, 0, mut s) == 1
+    s[3] = 3180
+    assert step(0, 0, 0, mut s) == 1
+    assert step(2, 0, 0, mut s) == 1 && s[1] == 550 && s[13] == -60
+    for _i in 0..3u64 { assert step(0, 0, 240, mut s) == 1 }
+    assert s[7] == 1 && s[3] == 40
+    assert step(2, 0, 0, mut s) == 1 && s[12] == 0
+    for _i in 0..22u64 { let _ = step(0, 0, 240, mut s) }
+    assert s[0] == 4 && s[1] == 550 && s[21] == 0
 }

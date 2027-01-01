@@ -24,6 +24,7 @@ typedef unsigned U;
   X(void, GetProgramiv, (U, U, int *)) \
   X(void, UseProgram, (U)) \
   X(int, GetUniformLocation, (U, const char *)) \
+  X(void, Uniform2f, (int, float, float)) \
   X(void, Uniform3f, (int, float, float, float)) \
   X(void, GenBuffers, (int, U *)) \
   X(void, BindBuffer, (U, U)) \
@@ -88,9 +89,9 @@ typedef struct {
 static Vertex batch[QUADS * 6];
 static int used;
 static U text_slot, atlas_revision;
-static U ui, wave, vinyl, texture, buffers[2], cover_program, cover_texture, uploaded;
+static U ui, wave, sleeve, texture, buffers[2], cover_program, cover_textures[5], cover_versions[5];
 static U video_texture, video_uploaded, bloom_texture;
-static int label, axis;
+static int sleeve_style;
 static int accent;
 static _Alignas(16) uint64_t model;
 static _Alignas(16) uint16_t xy[4320 * 128];
@@ -192,28 +193,36 @@ void gfx_begin(U rgb) {
 }
 void gfx_end(void) { flush(); }
 
-static void image(int x, int y, int size, const unsigned char *pixels, U revision, int slot) {
+static void image(int x, int y, int size, const unsigned char *pixels, U revision, int slot, int grid, int unit, U tint) {
   flush();
-  if (!cover_texture) {
-    glGenTextures(1, &cover_texture);
-    glBindTexture(TEX, cover_texture);
+  U *name = &cover_textures[unit];
+  if (!*name) {
+    glGenTextures(1, name);
+    glBindTexture(TEX, *name);
     glTexParameteri(TEX, 0x2801, 0x2601);
     glTexParameteri(TEX, 0x2800, 0x2601);
     glTexParameteri(TEX, 0x2802, 0x812f);
     glTexParameteri(TEX, 0x2803, 0x812f);
-  } else glBindTexture(TEX, cover_texture);
-  if (uploaded != revision) {
-    glTexImage2D(TEX, 0, 0x1907, 144, 144, 0, 0x1907, 0x8363, pixels);
-    uploaded = revision;
+  } else glBindTexture(TEX, *name);
+  if (cover_versions[unit] != revision) {
+    int side = grid == 2 ? 288 : 144;
+    glTexImage2D(TEX, 0, 0x1907, side, side, 0, 0x1907, 0x8363, pixels);
+    cover_versions[unit] = revision;
   }
-  if (slot < 0) quad(x, y, size, size, 0, 0, 1024, 1024, 0xffffff);
+  if (slot < 0) quad(x, y, size, size, 0, 0, 1024, 1024, tint);
+  // Exact texel centers for the 72px icons. No inset or resampling.
+  else if (grid == 2) quad(x, y, size, size, slot % 4 * 256, slot / 4 * 256,
+                           256, 256, 0xffffff);
+  else if (grid) quad(x, y, size, size, slot % 4 * 256 + 4, slot / 4 * 256 + 4,
+                      248, 248, 0xffffff);
   else quad(x, y, size, size, slot % 3 * 1024 / 3 + 3, slot / 3 * 1024 / 3 + 3,
             335, 335, 0xffffff);
   flush_program(cover_program);
   glBindTexture(TEX, texture);
 }
-void gfx_cover(int x, int y, int size, const unsigned char *pixels, U revision) {
-  image(x, y, size, pixels, revision, -1);
+void gfx_cover(int x, int y, int size, const unsigned char *pixels, U revision, int cache, int muted) {
+  if ((unsigned)cache < 5)
+    image(x, y, size, pixels, revision, -1, 0, cache, muted ? 0x898989 : 0xffffff);
 }
 // One 8-bit intensity per panel pixel. Reuse the UI alpha shader over black.
 void gfx_bloom(const unsigned char *intensity) {
@@ -426,37 +435,17 @@ void gfx_dash(const int32_t pose[9], int cx, int cy, enum dash_mode mode, U rgb)
   glDrawArrays(5, 0, 4);
 }
 
-static const char disc_fragment[] =
-    "precision mediump float; varying mediump vec2 p;"
-    "uniform vec3 accent; uniform vec3 axis;"
-    "void main(){"
-    "float r=length(p);"
-    "vec2 q=vec2(dot(p,axis.xy),dot(p,vec2(-axis.y,axis.x)));"
-    "float groove=abs(fract(r*33.)-.5);"
-    "float light=1.-smoothstep(.0,.32,abs(dot(p,vec2(.82,.57))));"
-    "float value=.087+.073*smoothstep(.1,.34,groove)+.09*light;"
-    "vec3 vinyl=vec3(value,value+.004,value+.023);"
-    "vinyl+=.13*smoothstep(.935,.95,r);"
-    "vec3 ink=vec3(.032,.036,.044);"
-    "vec3 label=accent*(.88+.12*q.y/.35);"
-    "float stripe=smoothstep(.017,.028,abs(q.x));"
-    "stripe=max(stripe,1.-smoothstep(.12,.13,q.y));"
-    "stripe=max(stripe,smoothstep(.279,.289,q.y));"
-    "label=mix(ink,label,stripe*smoothstep(.049,.059,r));"
-    "vec3 color=mix(label,vinyl,smoothstep(.344,.354,r));"
-    "gl_FragColor=vec4(color,1.-smoothstep(.946,.958,r));}";
+// The skeleton shares the bitmap bounds and corner radius.
+#include "../apps/spotify/sleeve.h"
 
-void gfx_record(int x, int y, int size, U rgb, double seconds, int playing) {
-  if (size <= 0)
-    return;
+void gfx_sleeve(int x, int y, int size, const char *key, int muted) {
   flush();
+  int kind = !strcmp(key,"section:liked") ? 1 : !strcmp(key,"section:recent") ? 2 :
+             !strcmp(key,"section:playlists") ? 3 : !strcmp(key,"back") ? 4 : 0;
   static const float corners[] = {-1, -1, 1, -1, -1, 1, 1, 1};
-  float t = playing ? (float)fmod(-seconds * 1.8, 6.28318530718) : 0;
   surface_viewport(x, H - y - size, size, size);
-  glUseProgram(vinyl);
-  glUniform3f(label, (rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f,
-              (rgb & 255) / 255.f);
-  glUniform3f(axis, cosf(t), sinf(t), 0);
+  glUseProgram(sleeve);
+  glUniform2f(sleeve_style, kind, muted ? .54f : 1.f);
   glEnable(BLEND);
   glBlendFuncSeparate(0x0302, 0x0303, 0, 1);
   glDisableVertexAttribArray(1);
@@ -621,6 +610,62 @@ typedef struct {
 } Run;
 static Run runs[48];
 
+// Shape once per title. Cache glyph IDs instead of UVs so an atlas reset
+// during a scroll can never invalidate the rest of the run.
+double gfx_marquee(int x, int baseline, int size, U rgb, int width,
+                    const char *text, int center, double age) {
+  static struct { unsigned id; int x, y; } marks[256];
+  static char last[241];
+  static int px, advance;
+  static U count;
+  if (!text || !*text || !width || size < 1 || size > MAX_SIZE || strlen(text) >= sizeof last) return 0;
+  if (sizes[1] != size) {
+    if (FT_Set_Pixel_Sizes(faces[1], 0, size)) return 0;
+    hb_ft_font_changed(fonts[1]);
+    sizes[1] = size;
+  }
+  if (px != size || strcmp(text,last)) {
+    hb_buffer_clear_contents(buffer);
+    hb_buffer_add_utf8(buffer,text,-1,0,-1);
+    hb_buffer_guess_segment_properties(buffer);
+    hb_shape(fonts[1],buffer,NULL,0);
+    Info *ids = hb_buffer_get_glyph_infos(buffer,&count);
+    Position *p = hb_buffer_get_glyph_positions(buffer,&count);
+    if (count > 256) count = 256;
+    int pen = 0;
+    for (U i = 0; i < count; i++) {
+      marks[i].id = ids[i].codepoint;
+      marks[i].x = (pen + p[i].x + 32) >> 6;
+      marks[i].y = (p[i].y + 32) >> 6;
+      pen += p[i].advance;
+    }
+    advance = (pen + 32) >> 6;
+    px = size;
+    strcpy(last,text);
+  }
+  int overflow = advance - width, shift = center && overflow < 0 ? overflow/2 : 0;
+  double delay = 0;
+  if (overflow > 0) {
+    double travel = overflow / 48.0, cycle = 1.35 + travel + 1.15;
+    double t = fmod(fmax(0,age),cycle);
+    if (t < 1.35) delay = 1.35 - t;
+    else if (t < 1.35 + travel) { shift = (int)((t-1.35)*48); delay = 0.001; }
+    else { shift = overflow; delay = cycle - t; }
+  }
+  for (U i = 0; i < count; i++) {
+    int dx = marks[i].x - shift;
+    if (dx < -2*size || dx > width + size) continue;
+    Glyph *g = glyph(1,size,marks[i].id);
+    if (!g || !g->w) continue;
+    dx += g->left;
+    int skip = dx < 0 ? -dx : 0;
+    int end = dx + g->w > width ? width - dx : g->w;
+    if (end > skip)
+      quad(x+dx+skip,baseline-marks[i].y-g->top,end-skip,g->h,g->u+skip,g->v,end-skip,g->h,rgb);
+  }
+  return delay;
+}
+
 int gfx_aligned(int x, int baseline, int size, int font, U rgb,
                      int max_width, const char *text, int alignment) {
   if (!text || !*text || font < 0 || font > 2 || size < 1 || size > MAX_SIZE ||
@@ -739,16 +784,15 @@ fail:
 // The launcher only uses the UI program. Keep the larger ribbon buffer and
 // the three app-specific programs off the critical path to its first frame.
 int gfx_effects(void) {
-  if (!ui || wave || vinyl || cover_program)
+  if (!ui || wave || sleeve || cover_program)
     return 0;
   char vs[512] = {0}, fs[512] = {0};
   CHECK(wave_vertex_shader((uint8_t *)vs, sizeof vs - 1));
   CHECK(wave_fragment_shader((uint8_t *)fs, sizeof fs - 1));
-  vinyl = program(disc_vertex, disc_fragment);
-  CHECK(vinyl);
-  label = glGetUniformLocation(vinyl, "accent");
-  axis = glGetUniformLocation(vinyl, "axis");
-  CHECK(label >= 0 && axis >= 0);
+  sleeve = program(disc_vertex, sleeve_fragment);
+  CHECK(sleeve);
+  sleeve_style = glGetUniformLocation(sleeve, "style");
+  CHECK(sleeve_style >= 0);
   for (int i = 0; i <= SEGMENTS; i++) {
     float a = i * 6.28318530718f / SEGMENTS;
     unit[i][0] = cosf(a);
@@ -757,10 +801,10 @@ int gfx_effects(void) {
   wave = program(vs, fs);
   cover_program = program(vertex,
       "precision mediump float; uniform sampler2D atlas;"
-      "varying mediump vec2 uv; void main(){"
+      "varying mediump vec2 uv; varying lowp vec4 color; void main(){"
       "vec2 edge=max(abs(uv-0.5)-0.418,0.0);"
       "float mask=1.0-smoothstep(0.079,0.085,length(edge));"
-      "gl_FragColor=vec4(texture2D(atlas,uv).rgb,mask);}");
+      "gl_FragColor=vec4(texture2D(atlas,uv).rgb*color.rgb,mask);}");
   CHECK(wave && cover_program);
   accent = glGetUniformLocation(wave, "accent");
   CHECK(accent >= 0);
@@ -897,8 +941,8 @@ void gfx_close(void) {
     glDeleteProgram(wave);
   if (ui)
     glDeleteProgram(ui);
-  if (vinyl)
-    glDeleteProgram(vinyl);
+  if (sleeve)
+    glDeleteProgram(sleeve);
   if (dash_program) glDeleteProgram(dash_program);
   dash_program = dash_attempted = 0;
   if (bloom_texture) glDeleteTextures(1, &bloom_texture);
@@ -906,13 +950,15 @@ void gfx_close(void) {
   if (video_texture) glDeleteTextures(1, &video_texture);
   video_texture = video_uploaded = 0;
   if (cover_program) glDeleteProgram(cover_program);
-  if (cover_texture) glDeleteTextures(1, &cover_texture);
-  cover_program = cover_texture = uploaded = 0;
+  if (glDeleteTextures) glDeleteTextures(5, cover_textures);
+  memset(cover_textures, 0, sizeof cover_textures);
+  memset(cover_versions, 0, sizeof cover_versions);
+  cover_program = 0;
   if (texture)
     glDeleteTextures(1, &texture);
   if (buffers[0])
     glDeleteBuffers(2, buffers);
-  vinyl = wave = ui = texture = buffers[0] = buffers[1] = 0;
+  sleeve = wave = ui = texture = buffers[0] = buffers[1] = 0;
   if (buffer)
     hb_buffer_destroy(buffer);
   for (int i = 0; i < 3; i++) {
@@ -975,13 +1021,15 @@ static void rounded(int x, int y, int w, int h, U bg) {
 }
 
 void gfx_switch(int x, int y, int size, U accent, int focus, int slot,
-                const unsigned char *pixels, U revision, int volume) {
-  if (slot < 0 || slot >= 7) return;
+                const unsigned char *pixels, U revision, int volume, int grid) {
+  if (slot < 0 || slot >= (grid ? 14 : 7)) return;
   if (focus) rounded(x, y, size, size, accent);
   rounded(x+3, y+3, size-6, size-6, 0x191b20);
-  if (pixels && !volume) image(x+9, y+9, size-18, pixels, revision, slot);
+  int inset = grid == 2 ? (size - 72) / 2 : 9;
+  if (pixels && !volume) image(x+inset, y+inset, size-2*inset, pixels, revision, slot, grid, 0, 0xffffff);
   else {
-    char n[2] = {(char)('1' + slot), 0};
+    char n[4];
+    snprintf(n, sizeof n, "%d", slot + 1);
     gfx_aligned(x, y+56, 22, 1, focus ? accent : 0xb7bac2, size, volume ? "VOL" : n, 1);
   }
 }

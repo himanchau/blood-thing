@@ -10,6 +10,10 @@ The 48 × 6 grid fills down each column, from left to right. A session reporting
 
 ![Agents with sample Codex telemetry](native-relay.png)
 
+## Native Mac app
+
+[Dash.app](mac-app.md) automatically reads local Codex, Claude Code and OpenCode telemetry using a compiled Swift provider. Local sessions appear on the Mac where the agent is running. The optional read-only link is off by default.
+
 ## Claude Code and Codex
 
 Run `sh scripts/mac-bridge.sh` or enable `BLOOD_THING_AGENTS=1` on the loopback Blood host. The Python adapter reads Codex’s local SQLite database in read-only mode. Turn to browse agents. Press an agent to see exact token counts and press again to return. Terminal entries keep their focus shortcut. The Agents app refreshes about once a second while visible. Counts change when a provider writes a usage record.

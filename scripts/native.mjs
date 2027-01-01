@@ -293,7 +293,7 @@ function check(dir, snapshot, command) {
   if (!marks.get('menu').equals(marks.get('dash-grid')))
     throw Error('Dash must settle into the original blinking eyes')
   if (marks.get('menu').equals(marks.get('dash-spin')))
-    throw Error('Dash eyes did not rotate with the dial')
+    throw Error('Dash eyes did not glance with the dial')
   console.log('GPU readback verified at 800 × 480 · ' + captures)
 }
 function report(mode, owner = 'owned') {

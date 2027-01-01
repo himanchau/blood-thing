@@ -166,6 +166,7 @@ static void select_app(Deck *d, int index, int covered) {
   if (!d->db || index < 0 || index >= d->db->count)
     return;
   stop_video(d);
+  d->title_since = d->now;
   d->active = d->highlight = index;
   d->menu = d->live = d->seq = 0;
   d->cover_used = d->media_until = 0;
@@ -181,6 +182,8 @@ void open_app(Deck *d, int index) {
 }
 static void clear_remote(Deck *d) {
   stop_video(d);
+  d->icon_key[0] = 0;
+  memset(d->sleeves, 0, sizeof d->sleeves);
   d->connected = d->live = 0;
   d->remote = (Channel){0};
   d->cover_used = d->media_until = 0;
@@ -234,28 +237,87 @@ static int digit64(unsigned char c) {
   if (c >= '0' && c <= '9') return c - '0' + 52;
   return c == '+' ? 62 : c == '/' ? 63 : -1;
 }
+static unsigned icon_bytes(const char *key) {
+  return !strncmp(key, "icons-g-h-", 10) ? GRID72_BYTES : ART_BYTES;
+}
+unsigned art_bytes(const Deck *d) {
+  return !strcmp(d->db->apps[d->active].id, "mac") ? icon_bytes(d->remote.metric[2]) : ART_BYTES;
+}
+int sleeve_slot(const Deck *d, const char *key) {
+  if (!*key) return -1;
+  for (int i = 0; i < SLEEVE_COUNT; i++)
+    if (!strcmp(d->sleeves[i].id, key)) return i;
+  return -1;
+}
+// SHELF2 uses the otherwise unused neighbor captions for two prefetch IDs.
+// Player mode also carries its album ID in the first metric.
+static int visible_sleeve(const Deck *d, const Channel *row, const char *key) {
+  if (row->flags & 2) return !strcmp(row->metric[0],key);
+  return !strcmp(d->previous,key) || !strcmp(d->next,key) ||
+         !strcmp(row->metric[0],key) || !strcmp(row->metric[1],key) || !strcmp(row->metric[2],key);
+}
+static void request_sleeves(Deck *d, const Channel *row) {
+  const char *keys[] = { row->metric[0], row->metric[1], row->metric[2], d->previous, d->next };
+  for (int i = 0; i < ((row->flags & 2) ? 1 : 5); i++) {
+    const char *key = keys[i];
+    if (strncmp(key,"lp-",3) || strlen(key) != 27 ||
+        strspn(key+3,"0123456789abcdef") != 24) continue;
+    int slot = sleeve_slot(d,key);
+    if (slot >= 0) {
+      if (d->sleeves[slot].used == ART_BYTES) {
+        d->sleeves[slot].requested = d->now;
+        continue;
+      }
+      if (d->now - d->sleeves[slot].requested < 3) continue;
+    } else {
+      for (int j = 0; j < SLEEVE_COUNT; j++) {
+        if (!d->sleeves[j].id[0]) { slot = j; break; }
+        if (!visible_sleeve(d,row,d->sleeves[j].id) &&
+            (slot < 0 || d->sleeves[j].requested < d->sleeves[slot].requested)) slot = j;
+      }
+    }
+    if (slot < 0) continue;
+    struct Sleeve *s = &d->sleeves[slot];
+    memcpy(s->id, key, 28);
+    s->used = 0;
+    s->requested = d->now;
+    deck_send(d, "SLEEVE\t%s\n", key);
+  }
+  // A canceled download should be requested again on immediate reversal.
+  for (int i = 0; i < SLEEVE_COUNT; i++)
+    if (d->sleeves[i].used != ART_BYTES && !visible_sleeve(d,row,d->sleeves[i].id))
+      d->sleeves[i].id[0] = 0;
+}
 static void artwork(Deck *d, char *p) {
   const char *id = part(&p);
   int offset = number(&p);
-  if (!d->live || !d->connected || d->menu || d->settings ||
-      !((!strcmp(d->db->apps[d->active].id,"spotify") &&
-         (d->remote.flags & 2) && !strcmp(d->remote.id, id)) ||
-        (!strcmp(d->db->apps[d->active].id, "mac") &&
-         !strncmp(id,"icons-",6) && !strcmp(d->remote.metric[2], id))) ||
-      !p || strlen(p) != 2304 || offset < 0 ||
-      offset + 1728 > (int)sizeof d->cover ||
-      (offset && (unsigned)offset != d->cover_used)) return;
-  d->cover_used = offset;
-  unsigned char *dst = d->cover + offset;
+  if (!d->live || !d->connected || d->menu || d->settings || !p ||
+      strlen(p) != 2304 || offset < 0 || (unsigned)offset > art_bytes(d) - 1728) return;
+  int spotify = !strcmp(d->db->apps[d->active].id,"spotify");
+  int mac = !strcmp(d->db->apps[d->active].id,"mac");
+  int slot = spotify && visible_sleeve(d,&d->remote,id)
+             ? sleeve_slot(d,id) : -1;
+  if (slot < 0 && !(spotify && !strcmp(d->remote.id,id)) &&
+      !(mac && !strncmp(id,"icons-",6) && !strcmp(d->remote.metric[2],id))) return;
+  if (mac && !strcmp(id,d->icon_key)) return;
+  unsigned *used = slot < 0 ? &d->cover_used : &d->sleeves[slot].used;
+  if (offset && (unsigned)offset != *used) return;
+  d->icon_key[0] = 0;
+  if (slot < 0 && !offset) memset(d->sleeves, 0, sizeof d->sleeves);
+  *used = offset;
+  unsigned char *dst = d->cover + offset + (slot < 0 ? 0 : slot * ART_BYTES);
   for (int i = 0; i < 2304; i += 4) {
     int a=digit64(p[i]), b=digit64(p[i+1]), c=digit64(p[i+2]), e=digit64(p[i+3]);
-    if ((a|b|c|e)<0) { d->cover_used=0; return; }
+    if ((a|b|c|e)<0) { *used=0; return; }
     *dst++ = (a<<2)|(b>>4);
     *dst++ = (b<<4)|(c>>2);
     *dst++ = (c<<6)|e;
   }
-  d->cover_used += 1728;
-  if (d->cover_used == sizeof d->cover) {
+  *used += 1728;
+  if (*used == art_bytes(d)) {
+    if (slot >= 0) d->sleeves[slot].revision = d->cover_revision + 1;
+    if (!strcmp(d->db->apps[d->active].id, "mac"))
+      snprintf(d->icon_key, sizeof d->icon_key, "%s", id);
     d->cover_revision++;
     d->dirty = 1;
   }
@@ -427,7 +489,7 @@ int record(Deck *d, char *p) {
     if ((unsigned)online > 1 || p)
       return 0;
     d->connected = online;
-    if (online) deck_send(d, "CAP\tMEDIA1\nCAP\tHINTS1\n");
+    if (online) deck_send(d, "CAP\tMEDIA1\nCAP\tHINTS1\nCAP\tGRID14\nCAP\tSTREAM2\nCAP\tGRID72\nCAP\tSHELF1\nCAP\tSHELF2\n");
     d->dirty = 1;
     if (!d->connected)
       clear_remote(d);
@@ -438,15 +500,20 @@ int record(Deck *d, char *p) {
         strcmp(d->db->apps[d->active].id, "video")) return 1;
     if (!strcmp(tag,"VSTART")) {
       int fps=number(&p);
-      if (p || d->mirror!=1 || !cast_start(d,fps)) {
+      int mode = !p ? CAST_LEGACY : !strcmp(p,"LIVE") ? CAST_LIVE :
+                 !strcmp(p,"CLIP") ? CAST_CLIP : -1;
+      if (mode < 0 || d->mirror != 1 || !cast_start(d, fps, mode)) {
         stop_video(d);
         deck_send(d,"MIRROR\tSTOP\n");
         notify(d,"Video decoder unavailable");
       }
     } else if (!strcmp(tag,"VEOF")) {
-      if (d->cast && d->cast->count) {
-        d->cast->eof=1;
-        if (d->cast->next==d->cast->count) notify(d,"Press to replay");
+      if (d->cast && d->cast->mode != CAST_LIVE && d->cast->count) {
+        d->cast->eof = 1;
+        if (d->cast->next == d->cast->count) cast_ended(d);
+      } else {
+        stop_video(d);
+        notify(d,"Video ended");
       }
     } else if (tag[1]) {
       stop_video(d);
@@ -515,10 +582,18 @@ int record(Deck *d, char *p) {
     d->media_until = 0;
     if (!strcmp(d->db->apps[d->active].id, "mac")) {
       if (strcmp(d->remote.metric[2], remote.metric[2])) d->cover_used = 0;
+      if (d->icon_key[0] && !strcmp(d->icon_key, remote.metric[2]))
+        d->cover_used = icon_bytes(d->icon_key);
       d->db->apps[d->active].detail = !!(remote.flags & 32);
     } else if (strcmp(d->remote.id, remote.id)) d->cover_used = 0;
     d->duration = d->elapsed = 0;
     if (!strcmp(d->db->apps[d->active].id, "spotify")) {
+      if (!d->live || strcmp(remote.id, d->remote.id) || strcmp(remote.title, d->remote.title) ||
+          ((remote.flags ^ d->remote.flags) & 2)) {
+        d->title_since = d->now;
+        d->cover_used = 0;
+      }
+      request_sleeves(d,&remote);
       d->db->apps[d->active].detail = !!(remote.flags & 32);
       int m, s, end_m, end_s;
       if ((remote.flags & 2) &&
@@ -563,8 +638,12 @@ void values(Deck *d, int32_t *v) {
   if (!strcmp(a->id, "mac")) {
     v[12] = d->live && !a->detail ? 7 : 1;
     if (d->live) v[11] |= 64;
+    if (!strncmp(c->metric[2], "icons-g-", 8)) v[11] |= 128;
   }
-  if (!strcmp(a->id, "video")) v[12] = 8;
+  if (!strcmp(a->id, "video")) {
+    v[12] = 8;
+    if (d->cast && d->mirror == 2) v[11] |= 256;
+  }
   v[13] = d->db->accent;
   v[14] = d->card.total;
   v[15] = d->connected;
@@ -587,20 +666,17 @@ void values(Deck *d, int32_t *v) {
   }
 }
 void gesture(Deck *d, struct input_action e) {
-  if (d->dash) {
-    // Follow the physical encoder, independently of app navigation preferences.
-    int dir = e.kind == INPUT_TURN ? (e.value < 0) - (e.value > 0) : 0;
-    d->intro = 0;
-    d->spinning = shell_dash(-1, d->eye_ms, dir, 0, d->pose, 9);
+  // The entrance is the only rotation. Once docked, glance with the encoder.
+  if (d->intro) {
+    d->intro = d->spinning = 0;
+    memset(d->pose, 0, sizeof d->pose);
   }
+  d->glance = e.kind == INPUT_TURN ? (e.value < 0) - (e.value > 0) : 0;
   if (e.kind != INPUT_TURN) show_hints(d);
   d->changed = d->now;
   d->dirty = 1;
   if (e.kind == INPUT_TURN && d->reverse)
     e.value = e.value == INT_MIN ? INT_MAX : -e.value;
-  // Use the physical wheel direction even when a vertical list reverses
-  // the navigation delta. Games update their inactivity clock every tick.
-  d->glance = e.kind == INPUT_TURN ? (e.value < 0) - (e.value > 0) : 0;
   d->glance_at = d->now;
   d->eye_dx = 5 * d->glance;
   if (e.kind == INPUT_EXIT && d->native_only) {
@@ -751,16 +827,16 @@ void gesture(Deck *d, struct input_action e) {
   }
   if (d->live && d->connected) {
     if (!strcmp(app->id, "video") && !strcmp(c->id,"media")) {
-      if (d->cast && (e.kind==INPUT_PRESS || e.kind==INPUT_TURN || e.kind==INPUT_HOLD)) {
-        cast_control(d,e.kind==INPUT_TURN ? -((e.value>0)-(e.value<0)) : 0);
+      if (d->cast && (code == 1 || code == 2 || code == 3)) {
+        if (code != 1 || arg) cast_control(d, code == 1 ? arg : 0);
         return;
       }
-      if (e.kind == INPUT_PRESS && d->mirror != 2) {
+      if (e.kind == INPUT_PRESS && d->mirror != 2 && ((c->flags & 1) || d->mirror)) {
         if (!d->mirror) {
           d->mirror = 1;
           deck_send(d,"CAST\tSTART\n");
           notify(d,"Connecting to video…");
-        } else notify(d,"Waiting for video…");
+        } else if (!d->note[0]) notify(d,"Waiting for video…");
         return;
       }
       if (e.kind == INPUT_HOLD) code = 2;
@@ -787,6 +863,7 @@ void gesture(Deck *d, struct input_action e) {
     // Wait for the acknowledged page and title together. Never put an
     // optimistic title on the wrong application icon.
     if (!strcmp(app->id, "mac") && (code == 3 || r[2] != v[5])) return;
+    if (!strcmp(app->id, "spotify") && code == 1) return;
     if (r[2] != v[5]) {
       // Optimistic neighboring label, never use it for authorizing a new
       // action.
@@ -861,7 +938,7 @@ void tick(Deck *d, double now) {
     d->spinning = moving;
   }
   if (previous != hint_strength(d)) d->dirty = 1;
-  if (d->note[0] && now >= d->expiry) {
+  if (d->note[0] && d->mirror != 1 && now >= d->expiry) {
     d->note[0] = 0;
     d->dirty = 1;
   }

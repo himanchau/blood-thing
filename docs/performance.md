@@ -8,6 +8,20 @@ One physical Car Thing running Thing Labs 8.9.2, connected over USB. Weston repo
 
 One software reboot with the shader cache populated submitted the grid **1.951 s** after Linux started. The kernel logged panel enable at 1.951 s and backlight on at 2.153 s. This single run does not establish a boot speedup. There was no Weston process or Wayland session. In a separate 16-second measurement of the launcher without a mirror, total CPU use was 0.78%. The Dash UI accounted for 21.72 MiB PSS. The three Weston processes had previously accounted for 27.92 MiB PSS together. Shared pages are apportioned differently once Weston exits, so that figure is not a measurement of the memory reclaimed.
 
+### Available memory across builds
+
+[Linux `MemAvailable` on the same Car Thing](benchmarks/native-desktop.json) rose **91.85 MiB (27.3%)** between the earlier desktop and the later direct display build. Both reported 499,928 KiB total RAM.
+
+| Display configuration | Available memory |
+| --- | ---: |
+| Earlier desktop with Chromium and Weston | 345,096 KiB (337.01 MiB) |
+| Same desktop after stopping Chromium | 395,012 KiB (385.75 MiB) |
+| Dash on direct KMS without Chromium or Weston | 439,152 KiB (428.86 MiB) |
+
+Only the **48.75 MiB** first step isolates stopping Chromium. The next **43.11 MiB** includes other build and workload differences. The last reading is the median of 21 samples taken one second apart with Dash running and the test browser closed. The earlier readings were individual snapshots. Deltas use unrounded KiB values.
+
+### Direct rendering
+
 The new renderer submits the panel's rotated coordinates directly and waits for DRM page flips before reusing a buffer. Blood advances each ribbon by rotating a unit vector and generates triangle strips. At 128 strands that sends 61,950 vertices to the GPU, down from 184,320 for independent triangles, with the same 240 segments per strand. The original direct implementation ran at 30.77 FPS in a four-second stress trial.
 
 Above 64 strands, a worker now runs the Blood geometry kernel for the next 60 Hz refresh while the render thread submits the current strip and waits for the display. The first frame, scene changes and timing errors of 12 ms or more use fresh synchronous geometry. Smaller scenes run without starting a worker.

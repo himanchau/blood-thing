@@ -100,6 +100,11 @@ test(
     )
     await usb.line('CAP\tMEDIA1')
     await usb.line('CAP\tHINTS1')
+    await usb.line('CAP\tGRID14')
+    await usb.line('CAP\tSTREAM2')
+    await usb.line('CAP\tGRID72')
+    await usb.line('CAP\tSHELF1')
+    await usb.line('CAP\tSHELF2')
     await usb.line('PONG')
     await app.line('STATE relay 1 1 1 1 1 1')
     // A read-only viewer cannot submit commands or displace the bridge.

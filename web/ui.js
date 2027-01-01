@@ -22,6 +22,7 @@ let apps = [],
   menuIndex = 0,
   timer,
   version = 0,
+  switchVersion = 0,
   refresh,
   idle,
   asleep,
@@ -111,9 +112,12 @@ function openApp(id, sleep = false) {
 }
 function send(action, delta = 0) {
   const token = version
+  if (action !== 'read') switchVersion++
+  const revision = switchVersion
   // Keep media actions bound to the item visible when input arrived.
   const target =
-    (app === 'video' || app === 'spotify') && frame && action !== 'read'
+    (app === 'video' || (app === 'spotify' && !(frame && frame.item.dial === 'browse' && action === 'turn')) ||
+      (app === 'mac' && (action === 'focus' || action === 'press'))) && frame && action !== 'read'
       ? frame.item.id
       : null
   busy++
@@ -155,6 +159,13 @@ function send(action, delta = 0) {
           (frame && frame.live && agentWorking(frame.item)))
       )
         bump(false)
+      if (app === 'mac' && action === 'turn' && delta && state.live &&
+          state.item.command && !state.detail && !state.note && state.item.id !== frame.item.id) {
+        setTimeout(() => {
+          if (revision === switchVersion && token === version && !busy &&
+              menu.hidden && !document.hidden && frame === state) send('focus')
+        }, 200)
+      }
       frame = state
       if (!config.refreshMs) {
         config = state.config
@@ -190,7 +201,61 @@ function send(action, delta = 0) {
       )
     })
 }
-let coverImage
+let coverImage, titleKey, titleStart
+const spotifyCover = /^https:\/\/(?:(?:i\.scdn\.co|image-cdn-(?:ak|fa)\.spotifycdn\.com)\/image\/[0-9a-f]{40}|mosaic\.scdn\.co\/(?:300|640)\/(?:[0-9a-f]{160}|[0-9a-f]{40}(?:\/[0-9a-f]{40}){3}))$/
+function songTitle(item) {
+  const heading = $('h1'), label = document.createElement('span')
+  label.textContent = item.title
+  replaceContent(heading, label)
+  const id = item.id + ':' + item.title + ':' + (item.dial === 'browse')
+  if (titleKey !== id) {
+    titleKey = id
+    titleStart = performance.now()
+  }
+  const extra = label.scrollWidth - heading.clientWidth
+  if (extra <= 0 || motion.matches || !heading.clientWidth) return
+  const travel = extra * 1000 / Math.max(1, screenEl.clientWidth * 0.06)
+  const duration = 2500 + travel
+  const animation = label.animate([
+    { transform: 'translateX(0)', offset: 0 },
+    { transform: 'translateX(0)', offset: 1350 / duration },
+    { transform: 'translateX(-' + extra + 'px)', offset: (1350 + travel) / duration },
+    { transform: 'translateX(-' + extra + 'px)', offset: 1 },
+  ], { duration, iterations: Infinity })
+  animation.currentTime = performance.now() - titleStart
+}
+function spotifyShelf(sleeves, item) {
+  screenEl.classList.add('shelf')
+  $('#select').textContent = sleeves[0] === 'back' ? 'Back'
+    : item.id.startsWith('section:') ? 'Open' : item.on ? 'Player' : 'Play'
+  $('#previous').textContent = 'Previous'
+  $('#next').textContent = 'Next'
+  const tiles = [-1, 0, 1].map(delta => {
+    const key = sleeves[delta < 0 ? 1 : delta * 2]
+    const tile = document.createElement('button')
+    tile.setAttribute('aria-label', delta ? delta < 0 ? 'Previous' : 'Next' : item.title)
+    const label = { 'section:liked': '♥', 'section:recent': '↶', 'section:playlists': '☰', back: '←' }[key]
+    if (label) {
+      tile.dataset.design = key
+      tile.textContent = label
+    } else if (spotifyCover.test(key)) {
+      const cover = new Image()
+      cover.alt = ''
+      cover.referrerPolicy = 'no-referrer'
+      cover.onerror = () => cover.remove()
+      cover.src = key
+      tile.append(cover)
+    }
+    tile.onpointerup = e => e.stopPropagation()
+    tile.onclick = () => {
+      if (wake()) return
+      bump()
+      send(delta ? 'turn' : 'press', delta)
+    }
+    return tile
+  })
+  replaceContent($('#metrics'), ...tiles)
+}
 function render() {
   const { item, index, count, live, visual, detail, previous, next } = frame
   const level = Number.isInteger(item.level)
@@ -246,10 +311,7 @@ function render() {
         ? 'Turn to browse · Press to focus · Hold for details'
         : 'Turn to browse · Press for details'
   if (app === 'spotify' && live) {
-    if (
-      !/^https:\/\/i\.scdn\.co\/image\/[0-9a-f]{40}$/.test(item.artwork || '')
-    )
-      coverImage = null
+    if (item.dial === 'browse' || !spotifyCover.test(item.artwork || '')) coverImage = null
     else if (!coverImage || coverImage.src !== item.artwork) {
       coverImage = new Image()
       coverImage.referrerPolicy = 'no-referrer'
@@ -258,6 +320,8 @@ function render() {
     }
     $('#hint').textContent = item.status || item.subtitle
     if (item.command) $('#select').textContent = 'Start'
+    if (item.dial === 'browse' && frame.sleeves?.length === 3) spotifyShelf(frame.sleeves, item)
+    songTitle(item)
     const times =
       item.transport &&
       item.metrics &&
@@ -348,7 +412,11 @@ function appIcon(data, index, selected) {
   button.setAttribute('aria-current', String(index === selected))
   button.setAttribute('aria-label', 'Switch to item ' + (index + 1))
   button.onpointerup = (event) => event.stopPropagation()
-  button.onclick = () => (index === selected ? press() : turn(index - selected))
+  button.onclick = () => {
+    if (wake()) return
+    bump()
+    send('press', index - selected)
+  }
   if (!data) button.textContent = 'VOL'
   else {
     const image = document.createElement('canvas')
@@ -375,6 +443,7 @@ function appIcon(data, index, selected) {
 }
 
 function showMenu() {
+  switchVersion++
   if (wake()) return
   closeCamera()
   bump()
@@ -930,30 +999,11 @@ function draw(ms) {
       ctx.drawImage(coverImage, 0, 0, 720, 720)
       return
     }
-    ctx.save()
-    ctx.translate(360, 360)
-    ctx.fillStyle = '#242528'
-    ctx.beginPath()
-    ctx.arc(0, 0, 338, 0, 2 * Math.PI)
-    ctx.fill()
-    for (let i = 0; i < 35; i++) {
-      ctx.strokeStyle = '#101112'
-      ctx.lineWidth = 4
-      ctx.beginPath()
-      ctx.arc(0, 0, 128 + i * 6, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    ctx.fillStyle = accent
-    ctx.beginPath()
-    ctx.arc(0, 0, 120, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.rotate(item.on ? t : 0)
-    ctx.fillStyle = '#101112'
-    ctx.fillRect(0, -100, 9, 56)
-    ctx.beginPath()
-    ctx.arc(0, 0, 20, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
+    const placeholder = ctx.createLinearGradient(0, 0, 0, 720)
+    placeholder.addColorStop(0, '#2a2b2e')
+    placeholder.addColorStop(1, '#1e1f22')
+    ctx.fillStyle = placeholder
+    ctx.fillRect(0, 0, 720, 720)
   } else {
     const bars = 90
     for (let i = 0; i < bars; i++) {
@@ -1004,11 +1054,12 @@ function animate(now) {
     return
   const { visual, item } = frame
   if (
+    screenEl.classList.contains('shelf') ||
     screenEl.classList.contains('switcher') ||
     screenEl.classList.contains('video-keys')
   )
     return
-  // Built-in meters and paused records don't change on host refresh.
+  // Static covers and built-in meters can survive a host refresh.
   let key = null
   if (!views.has(app) && visual !== 'orb') {
     if (visual === 'record') {
@@ -1018,7 +1069,7 @@ function animate(now) {
         item.artwork === coverImage.src
       )
         key = item.artwork
-      else if (!item.on) key = 'paused'
+      else key = 'sleeve'
     } else if (item.level != null) key = 'level:' + item.level
   }
   if (key !== null && key === staticImage) return

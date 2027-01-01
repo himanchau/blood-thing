@@ -43,9 +43,9 @@ static int load(Deck *deck) {
 }
 static int intake(Deck *deck, Link *link, int fd) {
   char bytes[8192];
-  // Drain a bounded batch during playback so a large frame doesn't
+  // Drain a bounded batch so an icon page or video frame does not
   // incur a 28 ms idle delay between each 8 KiB socket read.
-  int budget = deck->mirror ? 12 : 1;
+  int budget = deck->mirror ? 12 : 8;
   do {
     ssize_t n = read(fd, bytes, sizeof bytes);
     if (n < 0)
@@ -65,7 +65,7 @@ static int intake(Deck *deck, Link *link, int fd) {
         link->line[link->used++] = c;
       }
     }
-  } while (--budget && deck->mirror);
+  } while (--budget);
   return 1;
 }
 static int capture(Deck *deck, const char *name) {
@@ -82,12 +82,12 @@ static int snapshot(Deck *deck, const char *app, int settled) {
   char line[4096];
   int rows = 0;
   while (fgets(line, sizeof line, stdin)) {
-    if (!strchr(line, '\n') || rows >= 25) return 1;
+    if (!strchr(line, '\n') || rows >= 1 + GRID72_BYTES / 1728) return 1;
     line[strcspn(line, "\r\n")] = 0;
     if (rows++ ? strncmp(line, "ART\t", 4) : strncmp(line, "D\t", 2)) return 1;
     if (!record(deck, line) || !deck->live) return 1;
   }
-  if (rows > 1 && deck->cover_used != sizeof deck->cover) return 1;
+  if (rows > 1 && deck->cover_used != art_bytes(deck)) return 1;
   if (settled) tick(deck, deck->now + 3.25);
   game_tick(deck);
   return !capture(deck, "snapshot.ppm");
@@ -145,7 +145,7 @@ static int check(Deck *deck) {
   if (!deck->menu || !capture(deck, "dash-boot.ppm")) return 1;
   gesture(deck, (struct input_action){.kind = INPUT_TURN, .value = -1});
   tick(deck, 0.245);
-  if (deck->intro || !deck->spinning || deck->highlight != 1 ||
+  if (deck->intro || deck->spinning || deck->eye_dx != 5 || deck->highlight != 1 ||
       !capture(deck, "dash-spin.ppm")) return 1;
   tick(deck, 0.65);
   if (deck->spinning || !capture(deck, "dash-grid.ppm")) return 1;
@@ -207,10 +207,12 @@ static int run(Deck *deck, int early) {
     int signal = v == 0 && strcmp(current->id, "mac") && channel(deck)->level < 0 &&
                  (strcmp(current->id, "relay") || relay_working(deck));
     int moving = !deck->settings && !deck->menu && (signal ||
-                                 v == 2 || (v == 3 && channel(deck)->on && deck->cover_used != sizeof deck->cover));
+                                 v == 2 || (v == 3 && deck->title_next > 0 && deck->now >= deck->title_next));
     struct input_action e;
     moving |= deck->blink || deck->spinning;
     moving |= game_tick(deck);
+    input_press_on_down(!deck->menu && !deck->settings && deck->asleep < 0 &&
+                        !strcmp(current->id, "orbit"));
     int rc = input_next(moving || deck->dirty ? 0 : deck->mirror ? 4 : link.remaining ? 3 : 28, &e);
     for (int i = 0; rc > 0 && i < 64; i++) {
       if (e.kind == INPUT_EXIT && !deck->native_only)

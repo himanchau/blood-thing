@@ -18,9 +18,9 @@ Snake, Orbit and Bloom use [Blood simulation](../renderer/games.blood) on the AR
 
 **Snake** starts with a dial press. Turn left or right relative to the direction of travel. Collect red food and avoid the edges and tail. Press to pause, resume or retry. The simulation queues two quick turns and only redraws when the board changes.
 
-![Orbit on the Car Thing](orbit.png)
+![Orbit preview rendered locally with the game drawing code](orbit.png)
 
-**Orbit** starts with a dial press. Turn to steer into the highlighted arc and press to change lanes before the timer runs out. A missed gate costs one life. Hold to pause and press to resume or retry.
+**Orbit** starts with a dial press. Stop the red arc inside the white target once on each ring, from outside to inside. The arc gets faster on every ring. The button registers on the downstroke. A centered first pass earns 1,000 points. Each degree off center costs 25 and each extra lap costs 200. A stop outside the gate or three full laps without a press scores zero for that ring. Back pauses the round. Press to resume or retry.
 
 ![Bloom rendered on Car Thing](bloom.png)
 
@@ -86,11 +86,11 @@ Only the in-memory catalog and settings update this way. Rebuild and reinstall s
 | [USB bridge](../bridge/session.py) | Validated records, host connectivity, inbox updates and allowlisted actions |
 | [Blood host](../server.blood) | App definitions, MCP queue, loopback API and optional macOS adapters |
 
-The [Mac launch command](../README.md#connect-a-mac) enables [Claude Code and Codex telemetry](relay.md), Ghostty, Mac and Spotify adapters. [Video](video.md) follows Now Playing and plays a queued link on a wheel click. Only the visible app requests updates. Inbox and the clock continue in the background. New Blood apps start with local channels and built-in visuals. Custom native drawing requires a renderer change and rebuild. The ARM backend is experimental and pinned to Blood 0.0.28.
+The [Mac launch command](../README.md#connect-a-mac) enables [Claude Code and Codex telemetry](relay.md), Ghostty, Mac and Spotify adapters. [Video](video.md) follows Now Playing. A wheel click starts Mac Picture in Picture or plays a queued link. Only the visible app requests updates. Inbox and the clock continue in the background. New Blood apps start with local channels and built-in visuals. Custom native drawing requires a renderer change and rebuild. The ARM backend is experimental and pinned to Blood 0.0.28.
 
 ## Viewing the device on your Mac
 
-Open **View Dash.command** with the paired device connected over USB. The read-only viewer receives display frames independently of the active controls bridge. See [casting and mirroring](video.md).
+Open **View Dash.command** with the paired device connected over USB. The read-only viewer receives display frames independently of the active controls bridge. See [video controls and mirroring](video.md).
 
 ## Verification
 
@@ -98,6 +98,8 @@ The standalone offscreen commands below use a Wayland session. On a device using
 
 Run `npm test` for the host and bridge suite and `npm run test:native` for the Blood renderer and synthetic Linux input events. Neither needs a device. Run `python3 -I -B scripts/native.py --check` for a paired device. It draws each enabled screen and the menu in an offscreen EGL surface, runs navigation checks with a sample question and saves 800 × 480 captures in `.local/native-captures/`. It never grabs controls or sends a real answer. Test the physical controls separately.
 
-For a live app screenshot, connect the paired USB cable and start the local Blood host. Run `python3 -I -B scripts/native.py --snapshot spotify` with ImageMagick installed. Add `--settled` after the app name to capture the screen after the hints have faded. The paired GPU renders the current host data offscreen at 800 × 480 without opening the app on the display or starting playback. You can also name `video`, `mac` or `relay`. PNGs in `.local/native-captures/` may include private media or project names. Review them before sharing.
+On a direct KMS installation, the GPU driver only permits one active EGL display. Use **Open Mirror** to view the live screen. For offscreen checks or snapshots, stop the companion and run `./install standalone stop` before the check and `./install standalone start` afterward. Keep USB connected. The check never stops the running display automatically.
+
+For an offscreen app screenshot, connect the paired USB cable and start the local Blood host. Run `python3 -I -B scripts/native.py --snapshot spotify` with ImageMagick installed. Add `--settled` after the app name to capture the screen after the hints have faded. The paired GPU renders the current host data offscreen at 800 × 480 without opening the app on the display or starting playback. You can also name `video`, `mac` or `relay`. PNGs in `.local/native-captures/` may include private media or project names. Review them before sharing.
 
 For frame counts run `BLOOD_THING_PROFILE=1 npm run native:dev`. Each RATE line reports swaps and elapsed seconds. The Agents app shows context blocks. Other apps using the signal visual can use `BLOOD_THING_STRANDS=0` for bars or 1–128 for the ribbon. Static screens skip unnecessary redraws. See [measurements and limits](performance.md).

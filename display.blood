@@ -6,6 +6,8 @@ pub struct Gesture {
     pub action: str = "read"
     pub delta: i64 = 0
     pub selected: str = ""
+    pub grid14: bool = false
+    pub grid72: bool = false
     pub opening: bool = false
     pub live: bool = false
 }
@@ -25,6 +27,8 @@ pub struct Display {
     pub heading: str
     pub metrics_html: str
     pub icons: Vec<str> = []
+    pub sleeves: Vec<str> = []
+    pub nearby: Vec<str> = []
     pub config: Settings
 }
 
@@ -70,14 +74,27 @@ pub fn show_screen(app: App, settings: Settings, note: str) -> Display {
     let item = app.channels[i].clone()
     let icons: Vec<str> = []
     if app.menu.id == "mac" && app.live {
-        let start = i / 7 * 7
-        for j in start..std.num.min(start + 7, count) {
+        let page = switcher_page(app)
+        let start = i / page * page
+        for j in start..std.num.min(start + page, count) {
             icons.push(app.channels[j].artwork.clone())
         }
         item.artwork = ""
     }
+    let sleeves: Vec<str> = []
+    let nearby: Vec<str> = []
+    if app.menu.id == "spotify" && app.live && item.dial == "browse" {
+        for index in [i, (i + count - 1) % count, (i + 1) % count] {
+            sleeves.push(spotify_sleeve(app.channels[index]))
+        }
+        if count > 3 {
+            for index in [(i + 2) % count, (i + count - 2) % count] {
+                nearby.push(spotify_sleeve(app.channels[index]))
+            }
+        }
+    }
     Display {
-        icons: move icons,
+        nearby: move nearby, sleeves: move sleeves, icons: move icons,
         app: app.menu.id.clone(), live: app.live, item: item.clone(),
         index: i, count: count, detail: app.detail, visual: app.visual.clone(),
         note: note.clone(), config: settings.clone(),
@@ -93,6 +110,9 @@ pub fn dispatch(mut app: App, event: Gesture, settings: Settings) -> str needs {
     if event.selected != current.id || event.live != app.live { return "Channels changed · Try again" }
     if app.menu.id == "video" { return video_input(app, event) }
     if app.menu.id == "spotify" { return spotify_input(mut app, event) }
+    if app.menu.id == "mac" && app.live && !app.detail && (event.action == "press" || event.action == "focus") {
+        return switcher_activate(mut app, event)
+    }
     if app.menu.id == "mac" && app.live && current.command && event.action == "hold" {
         for i in 0..app.channels.len() {
             if app.channels[i].id == "sound" {

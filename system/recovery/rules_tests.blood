@@ -1,0 +1,36 @@
+namespace dash_recovery
+
+priv fn env_image(raw: str) -> Vec<u8> {
+    let bytes = Vec.filled(65536, 0u8)
+    for i in 0..raw.len() {
+        if raw.byte(i) != '\n' { bytes[i + 4] = raw.byte(i) }
+    }
+    let crc = std.hash.crc32(bytes[4..])
+    std.bytes.store_u32_le_slice(mut bytes, 0, crc)
+    bytes
+}
+
+test "Check CRC, exact text copy, active slot, size, and first boot" {
+    let good = "active_slot=_b\ndisplay_width=480\ndisplay_height=800\nfirstboot=0\n"
+    let header = env_image(good)
+    assert header_valid(14, header, good)
+    header[0] ^= 1
+    assert !header_valid(14, header, good)
+    for bad in [good.replace("480", "800"), good.replace("_b", "_c"), good.replace("boot=0", "boot=1"), "${good}firstboot=0\n"] {
+        let image = env_image(bad)
+        assert !header_valid(14, image, bad)
+        assert !header_valid(14, image, good)
+    }
+}
+
+test "Unknown and damaged image headers fail closed" {
+    let bytes = Vec.filled(65536, 0u8)
+    for i in [5u32, 6u32, 7u32, 8u32, 10u32, 11u32, 12u32, 13u32, 15u32, 16u32] {
+        assert !header_valid(i, bytes, "")
+    }
+    bytes[0] = 1
+    assert !header_valid(15, bytes, "")
+    bytes[0] = 2
+    assert header_valid(15, bytes, "")
+    assert !header_valid(15, bytes[..65535], "")
+}

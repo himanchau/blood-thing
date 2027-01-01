@@ -9,6 +9,8 @@
 
 enum device { KEYS, DIAL, TOUCH, DEVICES };
 static int hold_ms = 520;
+static int immediate;
+void input_press_on_down(int enabled) { immediate = enabled; }
 
 void input_hold_ms(int ms) { hold_ms = ms > 0 ? ms : 520; }
 
@@ -77,6 +79,13 @@ static int decode(int device, int type, int code, int value, int64_t ms,
       int back = code == KEY_ESC;
       int64_t *due = back ? &state.back_due : &state.select_due;
       if (value) {
+        // A timing game scores the down edge. Latch until release so a
+        // long press or a transition back to Apps cannot trigger twice.
+        if (immediate && !back && !*due) {
+          *due = -1;
+          *out = (struct input_action){.kind = INPUT_PRESS};
+          return 1;
+        }
         if (!*due) *due = ms + (back ? 1500 : hold_ms);
       } else {
         int64_t deadline = *due;

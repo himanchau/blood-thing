@@ -1,0 +1,62 @@
+namespace dash_recovery
+
+// Validate the A/B record from a saved slot A image. The stale release CRC is
+// used only to normalize the surrounding image before its separate hash check.
+// Return 1..6 for a pending slot, 7 for confirmed and 0 for an unknown state.
+@export("dash_slot")
+pub fn slot(record: [u8], mut canonical: [u8]) -> u32 {
+    if record.len() != 32 || canonical.len() != 32 { return 0 }
+    let release = std.enc.hex_decode_vec("00414230010000000f0700000e070100000000000000000000000000e4572261") ?? return 0
+    if std.hash.crc32(record[..28]) != std.bytes.load_u32_be(record, 28) { return 0 }
+    for i in 0..28 {
+        if i != 9 && i != 10 && record[i] != release[i] { return 0 }
+    }
+    let remaining = record[9].to_u32()
+    if remaining < 1 || remaining > 7 { return 0 }
+    if record[10] != (if remaining == 7 { 1 } else { 0 }) { return 0 }
+    for i in 0..32 { canonical[i] = release[i] }
+    remaining
+}
+
+@export("dash_misc_digest")
+pub fn misc_digest(digest: [u8]) -> bool {
+    std.enc.hex_str(digest) == "33560e0e1333bbb4f3ddc3a23cccb4efbb1eb290497984d36c8fed9ad0e38707"
+}
+
+test "Only a known A/B layout with intact fallback and current CRC is recognized" {
+    let dst = Vec.filled(32, 0u8)
+    let record = std.enc.hex_decode_vec("00414230010000000f0600000e070100000000000000000000000000331c8491") ?? []
+    assert slot(record, mut dst) == 6
+    let confirmed = std.enc.hex_decode_vec("00414230010000000f0701000e0701000000000000000000000000000bacb228") ?? []
+    assert slot(confirmed, mut dst) == 7
+    let release = dst.clone()
+    assert slot(release, mut dst) == 0
+    record[9] = 1
+    assert slot(record, mut dst) == 0
+    for i in 0..8 {
+        record[9] = i.to_u8()
+        let crc = std.hash.crc32(record[..28])
+        std.bytes.store_u32_be_slice(mut record, 28, crc)
+        assert slot(record, mut dst) == (if i > 0 && i < 7 { i.to_u32() } else { 0 })
+    }
+    record[9] = 3
+    record[14] = 0
+    let crc = std.hash.crc32(record[..28])
+    std.bytes.store_u32_be_slice(mut record, 28, crc)
+    assert slot(record, mut dst) == 0
+}
+
+// This device has exactly seven admissible records. Materialize the bytes at
+// build time so the ARM helper can check the exact layout without loading a
+// runtime on the boot path. A pending slot retains its bootloader try count.
+@export("dash_record")
+pub fn record_for(remaining: u32, mut output: [u8]) -> bool {
+    if output.len() != 32 || remaining < 1 || remaining > 7 { return false }
+    let data = std.enc.hex_decode_vec("00414230010000000f0700000e070100000000000000000000000000e4572261") ?? return false
+    data[9] = remaining.to_u8()
+    data[10] = if remaining == 7 { 1 } else { 0 }
+    let crc = std.hash.crc32(data[..28])
+    std.bytes.store_u32_be_slice(mut data, 28, crc)
+    for i in 0..32 { output[i] = data[i] }
+    true
+}

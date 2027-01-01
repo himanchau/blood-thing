@@ -131,7 +131,8 @@ int game_draw(Deck *d, double fps) {
   }
   gfx_text(79, 38, 24, 1, white, 220, kind == SNAKE ? "SNAKE" : kind == ORBIT ? "ORBIT" : "BLOOM");
   const char *status = s[0] == 1 ? "READY" : s[0] == 2 ? "PLAYING"
-                       : s[0] == 3 ? "PAUSED" : s[0] == 4 ? "GAME OVER" : "CLEARED";
+                       : s[0] == 3 ? "PAUSED" : kind == ORBIT ? "FINISHED"
+                       : s[0] == 4 ? "GAME OVER" : "CLEARED";
   gfx_text(414, 37, 19, 2, s[0] == 4 ? accent : muted, 132, status);
   char label[28];
   if (d->hud) snprintf(label, sizeof label, "%.1f FPS", fps);

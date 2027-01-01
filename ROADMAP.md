@@ -8,7 +8,9 @@
 - [ ] Test the monochrome menu bar icon at 16 pt.
 - [ ] Validate backup, installation and full restoration on a second physical device.
 - [ ] Run setup from a clean Mac account without a development checkout.
-- [ ] Package and sign a self-contained Mac bridge.
+- [x] Package an ad hoc signed native Mac bridge for Apple silicon.
+- [ ] Sign with Developer ID and notarize the DMG.
+- [ ] Verify direct USB on a Mac without Platform Tools.
 - [ ] Test Bluetooth recovery after sleep, cable removal and extended disconnection.
 - [ ] Measure power-on to visible, interactive launcher with an external camera.
 - [x] Refresh the demo, native screenshots and setup guide for the developer preview.

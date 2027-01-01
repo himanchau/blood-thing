@@ -1,0 +1,180 @@
+namespace dash_recovery
+
+@export("dash_size")
+pub fn image_size(index: u32, bytes: u64) -> bool {
+    let sectors: u64 = match index {
+        0 | 1 | 3 | 4 => 8192
+        2 | 9 | 14 => 16384
+        5 | 6 => 2048
+        7 | 8 => 32768
+        10 | 11 => 1056856
+        12 => 524288
+        13 => 4476752
+        15 => 4096
+        _ => { return false }
+    }
+    bytes == sectors * 512 || (index == 13 && bytes == 4378448 * 512)
+}
+
+test "Two data layouts and exact partition bounds" {
+    assert image_size(13, 4378448 * 512)
+    assert image_size(13, 4476752 * 512)
+    assert !image_size(13, 4476752 * 512 - 1)
+    assert image_size(15, 4096 * 512)
+    assert !image_size(16, 0)
+}
+
+// File indexes follow installer/firmware.py. Manifest strings are never used as paths.
+priv fn partition(index: u32) -> str {
+    match index {
+        0 => "fip_a"
+        1 => "fip_b"
+        2 => "logo"
+        3 => "dtbo_a"
+        4 => "dtbo_b"
+        5 => "vbmeta_a"
+        6 => "vbmeta_b"
+        7 => "boot_a"
+        8 => "boot_b"
+        9 => "misc"
+        10 => "system_a"
+        11 => "system_b"
+        12 => "settings"
+        13 => "data"
+        14 => "env"
+        15 => "bootloader"
+        _ => ""
+    }
+}
+
+priv fn path(index: u32) -> str {
+    if index < 16 {
+        let suffix = match index {
+            10 | 11 => "ext2"
+            12 | 13 => "ext4"
+            _ => "dump"
+        }
+        return "partitions/${partition(index)}.$suffix"
+    }
+    match index {
+        16 => "partitions/env.txt"
+        17 => "tool-revision"
+        18 => "python-dependencies.txt"
+        19 => "readback.txt"
+        20 => "identity"
+        _ => ""
+    }
+}
+
+@export("dash_path")
+pub fn copy_path(index: u32, mut dest: [u8]) -> bool {
+    let name = path(index)
+    if name.is_empty() || dest.len() <= name.len() { return false }
+    for i in 0..name.len() { dest[i] = name.byte(i) }
+    dest[name.len()] = 0
+    true
+}
+
+// The only valid shapes are a complete legacy manifest or the full bound format.
+// Every line is checked exactly once against a fixed key. CRLF is accepted.
+@export("dash_manifest")
+pub fn manifest(data: [u8], readback: [u8], mut hashes: [u8]) -> u32 {
+    if hashes.len() != 21 * 32 || !std.bytes.is_ascii(data) || !std.bytes.is_ascii(readback) { return 0 }
+    let body = std.text.from_utf8_slice(data) ?? return 0
+    let checks = body.lines()
+    let legacy = checks.len() == 19
+    if !legacy && checks.len() != 21 { return 0 }
+    let evidence = std.text.from_utf8_slice(readback) ?? return 0
+    let reads = evidence.lines()
+    if reads.len() != (if legacy { 14 } else { 16 }) { return 0 }
+    for i in 0..checks.len() {
+        let key = path(i.to_u32())
+        let found = false
+        for row in checks {
+            if row.len() == 66 + key.len() && row[64..66] == "  " && row[66..] == key {
+                if found || !std.enc.is_lower_hex(row[0..64]) { return 0 }
+                if (std.enc.hex_decode(row[0..64], mut hashes[i * 32..i * 32 + 32]) ?? 0) != 32 { return 0 }
+                found = true
+            }
+        }
+        if !found { return 0 }
+        if i < 16 && !(legacy && (i == 12 || i == 13)) {
+            let msg = "${partition(i.to_u32())} matches a second read from the device"
+            if !reads.contains(msg) { return 0 }
+        }
+    }
+    checks.len().to_u32()
+}
+
+@export("dash_metadata")
+pub fn metadata(index: u32, data: [u8]) -> bool {
+    if !std.bytes.is_ascii(data) { return false }
+    let line = std.text.from_utf8_slice(data) ?? return false
+    match index {
+        17 => line.trim() == "da05fb49f7ebb2d0aebff128d3e197fd087d1709"
+        20 => line.len() == 98 && line.byte(32) == ' ' && line.byte(97) == '\n' &&
+            std.enc.is_lower_hex(line[..32]) && std.enc.is_lower_hex(line[33..97])
+        _ => false
+    }
+}
+
+priv fn environment(header: [u8], text: [u8]) -> bool {
+    if header.len() != 65536 || std.hash.crc32(header[4..]) != std.bytes.load_u32_le(header, 0) { return false }
+    if text.len() == 0 || text.len() + 4 >= header.len() || !std.bytes.is_ascii(text) { return false }
+    if text[text.len() - 1] != '\n' || header[4 + text.len()] != 0 { return false }
+    for i in 0..text.len() {
+        let c = header[i + 4]
+        if c == '\n' || c == '\r' || text[i] == 0 || (if c == 0 { '\n' } else { c }) != text[i] { return false }
+    }
+    let entries = std.text.from_utf8_slice(text) ?? return false
+    let width: u32 = 0
+    let height: u32 = 0
+    let first = false
+    let slot = false
+    for line in entries.lines() {
+        if !line.contains("=") || line.starts_with("=") { return false }
+        if line.starts_with("active_slot=") {
+            if slot || (line != "active_slot=_a" && line != "active_slot=_b") { return false }
+            slot = true
+        }
+        if line.starts_with("firstboot=") {
+            if first || line != "firstboot=0" { return false }
+            first = true
+        }
+        if line.starts_with("display_width=") {
+            if width != 0 { return false }
+            width = match line {
+                "display_width=800" => 800
+                "display_width=480" => 480
+                _ => { return false }
+            }
+        }
+        if line.starts_with("display_height=") {
+            if height != 0 { return false }
+            height = match line {
+                "display_height=800" => 800
+                "display_height=480" => 480
+                _ => { return false }
+            }
+        }
+    }
+    slot && first && width + height == 1280
+}
+
+@export("dash_header")
+pub fn header_valid(index: u32, data: [u8], env: [u8]) -> bool {
+    if data.len() != 65536 { return false }
+    match index {
+        0 | 1 | 2 | 3 | 4 | 9 => true
+        5 | 6 => (std.text.from_utf8_slice(data[..4]) ?? "") == "AVB0"
+        7 | 8 => (std.text.from_utf8_slice(data[..8]) ?? "") == "ANDROID!"
+        10 | 11 | 12 | 13 => data[1080] == 83 && data[1081] == 239
+        14 => environment(data, env)
+        15 => {
+            if std.bytes.load_u32_le(data, 0) == 1 { return false }
+            for b in data { if b != 0 { return true } }
+            false
+        }
+        _ => false
+    }
+}

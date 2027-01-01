@@ -1,7 +1,15 @@
 {
-  "notes": "Times are seconds since Linux boot. CPU is percent of total capacity. free is MemAvailable in KiB, rss is the native UI RSS in KiB. Runs overlap. No browser running during either sample.",
+  "notes": "Times are seconds since Linux boot. CPU is percent of total capacity. free is MemAvailable in KiB, rss is the native UI RSS in KiB. Runs overlap. No browser running during either CPU sample window.",
   "beforeBrowserStopKiB": 345096,
   "afterBrowserStopKiB": 395012,
+  "directKmsFollowup": {
+    "release": "a37d17a104",
+    "memTotalKiB": 499928,
+    "sampleIntervalSeconds": 1,
+    "medianKiB": 439152,
+    "note": "Same unit, different builds and observation times. Earlier desktop with Chromium and Weston versus idle direct KMS with neither running. No Firefox or Xvfb active during sampling. No claim of an isolated Weston delta.",
+    "memAvailableKiB": [439180, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152, 439152]
+  },
   "firstSwapFromLoopMs": 6.9,
   "sampling": [
     {

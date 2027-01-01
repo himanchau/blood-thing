@@ -44,7 +44,7 @@ Press **1** to open [Agents](docs/relay.md). Turn through sessions to check the 
 ## Beyond agents
 
 - **Switch Mac apps.** Use the dial like ⌘Tab. Turn to browse running apps and press to bring one forward.
-- **Control playback.** Scrub a Spotify track or control the Mac’s current video. Queue a [video link](docs/video.md) in Dash Bridge and click the wheel to play the clip on Car Thing.
+- **Control playback.** Use [Video](docs/video.md) to play, pause and seek on the Mac. Browse your Spotify library by cover, then click the wheel to start a track.
 - **Mirror the device.** [Dash Bridge](#connect-a-mac) shows the active connection in the Mac menu bar. Open the USB mirror there to see the actual display.
 - **Go standalone.** Press **•••** for the animated desk clock or play Snake, Orbit and Bloom with the wheel. These run on wall power with the Mac asleep.
 
@@ -63,11 +63,13 @@ Use USB for the first pairing, firmware work and native app updates. The launche
 | --- | --- |
 | Earlier Relay benchmark at 800 × 480 with a 16-strand waveform | **60 FPS** over 99.993 seconds of active rendering |
 | Linux startup to first launcher frame submitted | **1.874 s** median of three software reboots with quiet boot and cached shaders |
-| Available memory gained by stopping Chromium | **48.75 MiB** |
+| Available RAM compared with the earlier Chromium + Weston build | **+91.85 MiB (+27.3%)** |
 
 [Measurements, limitations and reproduction steps](docs/performance.md)
 
 ## Install on Car Thing
+
+**Apple silicon, macOS 15+** · The [Dash Mac app](docs/mac-app.md) connects to an existing display without a Python or Node.js installation. The app is available as a local developer build. For stock firmware and full recovery, use the portable installer below.
 
 Use `blood-thing-preview.zip` and its matching `.sha256` file from the same release, or [build the ZIP locally](CONTRIBUTING.md#package-a-preview). Check the download with `shasum -a 256 -c blood-thing-preview.zip.sha256` on macOS or `sha256sum -c blood-thing-preview.zip.sha256` on Linux. Extract the entire ZIP into a folder you plan to keep. With [Python 3.11+](https://www.python.org/downloads/) installed (3.13+ with TLS-PSK support for Bluetooth), open **Install.command** on macOS, **Install.cmd** on Windows, or run this command on Linux or macOS.
 
@@ -99,7 +101,7 @@ blood build
 ./blood_thing
 ```
 
-Open [the simulator](http://127.0.0.1:8174/) or [the 800 × 480 display](http://127.0.0.1:8174/device). Both views share host state. Stop with Ctrl+C. The default setup needs no accounts. The simulator runs directly in Blood. The Mac bridge and agent adapters use Python. Node.js is only used for development and tests.
+Open [the simulator](http://127.0.0.1:8174/) or [the 800 × 480 display](http://127.0.0.1:8174/device). Both views share host state. Stop with Ctrl+C. The default setup needs no accounts. The simulator runs directly in Blood. The native Mac app bundles compiled helpers. The portable command-line bridge and its agent adapters use Python. Node.js is only used for development and tests.
 
 ### Agent inbox
 
@@ -120,13 +122,13 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
 | Preset | App | Controls |
 | --- | --- | --- |
 | 1 | [Agents](docs/relay.md) | Turn through Claude Code and Codex sessions, check activity, branch and usage, and press for details. On a Ghostty or registered Terminal row, press to focus. |
-| 2 | [Video](docs/video.md) | Click to play a queued clip. Click again to pause, turn to seek and press Back to stop. Hold before casting to control the Mac player. |
+| 2 | [Video](docs/video.md) | Click to play or pause on the Mac. Turn to seek in supported players. |
 | 3 | Switcher | Turn through running Mac apps and click to focus. Hold for volume. On Volume, hold to mute and press to finish. |
 | 4 | Spotify | Press to start or resume, then press to play or pause. Turn to scrub five seconds per click. Hold to cycle through volume, track changes and scrubbing. Back returns to scrubbing. Previous and Next also work by touch. |
 | | Stand-by | A clock with falling red characters and an animated Dash when selected. Shows uptime until the clock is set. |
 | | Inbox | Read updates and answer agent questions through MCP. |
 | | [Snake](docs/native.md#games) | Turn to steer, press to start, pause or retry. |
-| | [Orbit](docs/native.md#games) | Turn into the target arc, press to switch lanes and hold to pause. |
+| | [Orbit](docs/native.md#games) | Press to stop the spinning arc inside the target on each of three rings. |
 | | [Bloom](docs/native.md#games) | Aim at incoming drones, press to fire and hold to pause. Clear 12 with three shields. |
 
 <p>
@@ -136,7 +138,7 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
 
 ### See the physical screen on your Mac
 
-Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about casting and mirroring](docs/video.md).
+Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about playback and mirroring](docs/video.md).
 
 ### Connect a Mac
 
@@ -144,9 +146,11 @@ After [standalone setup](docs/standalone.md) on macOS 14+, open **[Bridge.comman
 
 Hover over the **//** icon to check whether controls are on Bluetooth or USB. Click it for connection details and **Open Mirror** or **Show Mirror**. USB carries the picture even when Bluetooth handles the controls.
 
+The [Apple silicon preview](docs/mac-app.md#spotify-and-switcher) bundles video controls. Connect a personal Spotify API app to browse Recently Played, Liked Songs and playlists with the wheel. Local recents and pins also work without API setup.
+
 **Terminal option.** After standalone setup, install Python 3.11+ and Blood. Run `sh scripts/mac-bridge.sh` from the checkout to start the bridge and a local Blood host with [local session telemetry](docs/relay.md), Ghostty, Mac and Spotify controls enabled. If a host is already running, its own environment takes precedence. Stop the earlier host before changing adapters. macOS may ask for Automation access. Keep the window open.
 
-For the portable bridge, start the host separately with `BLOOD_THING_AGENTS=1 BLOOD_THING_GHOSTTY=1 BLOOD_THING_MAC=1 BLOOD_THING_SPOTIFY=1 blood run`, then run `./install start` in another window. Omit unused flags. For [Video](docs/video.md) on macOS 14+, run `brew install media-control ffmpeg`. Casting requires an FFmpeg build with the libvpx VP8 encoder. Switcher and the menu app use Apple’s Command Line Tools. Sign in to [Spotify Desktop](https://www.spotify.com/download/mac/) once. The dial launches the player and resumes an existing queue through the Mac. An empty queue may need an initial selection in Spotify. Album art comes from Spotify’s image CDN.
+For the portable bridge, start the host separately with `BLOOD_THING_AGENTS=1 BLOOD_THING_GHOSTTY=1 BLOOD_THING_MAC=1 BLOOD_THING_SPOTIFY=1 blood run`, then run `./install start` in another window. Omit unused flags. For [Video](docs/video.md) on macOS 14+, run `brew install media-control`. Switcher and the menu app use Apple’s Command Line Tools. Sign in to [Spotify Desktop](https://www.spotify.com/download/mac/) once. The dial launches the player and resumes an existing queue through the Mac. An empty queue may need an initial selection in Spotify. Album art comes from Spotify’s image CDN.
 
 The games run locally on the native device. In the browser simulator their cards explain the physical controls.
 

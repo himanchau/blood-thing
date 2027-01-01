@@ -4,6 +4,6 @@ pub fn app_orbit() -> App {
     App {
         menu: Preset { id: "orbit", name: "Orbit" }
         visual: "sun"
-        channels: [Channel { id: "arena", title: "Orbit", label: "Car Thing", subtitle: "Press the dial on your device to play", description: "Press to switch lanes · Hold to pause" }]
+        channels: [Channel { id: "arena", title: "Orbit", label: "Car Thing", subtitle: "Press the dial on your device to play", description: "Stop the red arc inside each target · Three rings" }]
     }
 }
