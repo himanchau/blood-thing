@@ -1,0 +1,4 @@
+.fail
+load-module module-pipe-sink sink_name=dash file=/home/dash/run/pulse/pcm format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes
+set-default-sink dash
+load-module module-native-protocol-unix socket=/home/dash/run/pulse/native

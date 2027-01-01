@@ -1,0 +1,15 @@
+#!/bin/sh
+# Called by the installer outside a new, trusted, private root.
+set -eu
+test "$#" -eq 1 && test -d "$1/etc" && test ! -L "$1/etc" && test -f "$1/usr/lib/dash/init-machine-id" || exit 2
+id="$1/etc/machine-id"
+test ! -L "$id" || exit 1
+if [ ! -e "$id" ]; then
+    # A device-local, anonymous D-Bus identity. Do not use the hardware ID.
+    umask 022
+    value=$(tr -d '-' </proc/sys/kernel/random/uuid)
+    case "$value" in *[!a-f0-9]*) exit 1;; esac
+    test "${#value}" -eq 32
+    (set -C; printf '%s\n' "$value" >"$id")
+fi
+test -f "$id" && test "$(wc -c <"$id")" -eq 33 && grep -Eq '^[a-f0-9]{32}$' "$id"

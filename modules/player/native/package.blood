@@ -1,0 +1,6 @@
+Package {
+    name: "dash_player"
+    version: "0.1.0"
+    deps: [Dep { name: "timeline", source: .Blood }]
+    ffi: Ffi { symbols: ["dash_player_*"] }
+}

@@ -1,0 +1,13 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "timeline"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:b8aaafc09c0d31fa5c3097fb68af00740ba07a4826040cafb55c02ddff999c06"
+      path: "pkg/timeline"
+    }
+  ]
+}

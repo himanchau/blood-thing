@@ -1,0 +1,162 @@
+namespace dash_player
+
+// Prefix length of an EBML variable integer. Keep IDs and sizes distinct.
+priv fn width(byte: u8) -> u64 {
+    let marker = 128u8
+    for i in 1..=8 {
+        if byte & marker != 0 { return i }
+        marker /= 2
+    }
+    0
+}
+
+priv fn number(b: [u8]) -> u64 {
+    let n = 0u64
+    for i in 0..b.len() { n = n * 256 + b[i].to_u64() }
+    n
+}
+
+// (id, header length, payload length). Zero header means need more.
+// A zero id with nonzero header means malformed. Unknown segment length
+// is supported; nested metadata and clusters must have known lengths.
+priv fn header(b: [u8]) -> (u64, u64, u64) {
+    if b.len() == 0 { return (0, 0, 0) }
+    let k = width(b[0])
+    if k == 0 || k > 4 { return (0, 1, 0) }
+    if b.len() <= k { return (0, 0, 0) }
+    let w = width(b[k])
+    if w == 0 { return (0, 1, 0) }
+    if b.len() < k + w { return (0, 0, 0) }
+    let top = 1u64
+    for _ in 0..w { top *= 128 }
+    let n = number(b[k..k+w]) - top
+    let id = number(b[..k])
+    if n == top - 1 && id != 0x18538067 { return (0, 1, 0) }
+    (id, k + w, n)
+}
+
+priv fn find(b: [u8], want: u64) -> (u64, u64) {
+    let at = 0u64
+    while at < b.len() {
+        let (id, h, n) = header(b[at..])
+        if id == 0 || at + h + n > b.len() { return (0, 0) }
+        at += h
+        if id == want { return (at, at + n) }
+        at += n
+    }
+    (0, 0)
+}
+
+priv fn field(b: [u8], id: u64) -> u64 {
+    let (a, z) = find(b, id)
+    if z - a > 8 { return 0 }
+    number(b[a..z])
+}
+
+priv fn video_track(entries: [u8]) -> u64 {
+    let at = 0u64
+    while at < entries.len() {
+        let (a, z) = find(entries[at..], 0xae)
+        if z == 0 { return 0 }
+        let item = entries[at+a..at+z]
+        if field(item, 0x83) == 1 {
+            let (c, d) = find(item, 0x86)
+            if d - c != 5 || number(item[c..d]) != 0x565f565039 { return 0 }
+            let (v, w) = find(item, 0xe0)
+            if field(item[v..w], 0xb0) != 640 || field(item[v..w], 0xba) != 360 { return 0 }
+            let track = field(item, 0xd7)
+            if track > 126 { return 0 }
+            return track
+        }
+        at += z
+    }
+    0
+}
+
+// Incremental stream ABI. Return 0 invalid, 1 need more, 2 consume, 3 decode.
+// s[0..4] = bytes consumed, payload offset, payload length, relative deadline.
+// s[4..8] = phase, cluster remaining, cluster timestamp + 1, video track.
+// s[8..13] = first and last pts + 1, frames, skipped packets, clusters.
+@export("dash_player_feed")
+pub fn feed(b: [u8], mut s: [u64]) -> u32 {
+    if s.len() < 13 { return 0 }
+    let (id, h, n) = header(b)
+    if h == 0 { return 1 }
+    if id == 0 { return 0 }
+    if s[4] == 1 {
+        if id != 0x18538067 { return 0 }
+        s[4] = 2
+        s[0] = h
+        return 2
+    }
+    if s[4] == 2 && id == 0x1f43b675 {
+        if s[7] == 0 || n == 0 || n > 16777216 { return 0 }
+        s[4] = 3
+        s[5] = n
+        s[6] = 0
+        s[12] += 1
+        s[0] = h
+        return 2
+    }
+    if h + n > 65536 { return 0 }
+    if s[4] == 3 && h + n > s[5] { return 0 }
+    if b.len() < h + n { return 1 }
+    let p = b[h..h+n]
+    s[0] = h + n
+    if s[4] == 0 {
+        if id != 0x1a45dfa3 || field(p, 0x4282) != 0x7765626d { return 0 }
+        s[4] = 1
+    } else if s[4] == 2 {
+        if id == 0x1549a966 {
+            let scale = field(p, 0x2ad7b1)
+            if scale != 0 && scale != 1_000_000 { return 0 }
+        } else if id == 0x1654ae6b {
+            s[7] = video_track(p)
+            if s[7] == 0 { return 0 }
+        }
+    } else if s[4] == 3 {
+        s[5] -= h + n
+        if s[5] == 0 { s[4] = 2 }
+        if id == 0xe7 {
+            if n == 0 || n > 6 { return 0 }
+            s[6] = number(p) + 1
+        } else if id == 0xa0 {
+            // BlockGroup is outside the supported subset. Never silently drop video.
+            return 0
+        } else if id == 0xa3 {
+            if n < 5 || p[0] < 129 || s[6] == 0 { return 0 }
+            if p[0].to_u64() != s[7] + 128 {
+                s[11] += 1
+                return 2
+            }
+            if p[3] & 6 != 0 || (s[10] == 0 && p[3] & 128 == 0) { return 0 }
+            let pts = s[6].to_i64() + std.bytes.load_i16_be(p, 1).to_i64()
+            if pts <= 0 || pts > 10_000_000_000 || pts.to_u64() <= s[9] { return 0 }
+            if s[10] == 0 { s[8] = pts.to_u64() }
+            s[9] = pts.to_u64()
+            s[1] = h + 4
+            s[2] = n - 4
+            s[3] = timeline.ms(s[9] - s[8])
+            s[10] += 1
+            return 3
+        }
+    } else { return 0 }
+    2
+}
+
+test "short EBML, unknown size, bad and split packets" {
+    let s = Vec.filled(13, 0u64)
+    let seg = std.enc.hex_decode_vec("1853806701ffffffffffffff") ?? []
+    s[4] = 1
+    for i in 0..seg.len() { assert feed(seg[..i], mut s) == 1 }
+    assert feed(seg, mut s) == 2 && s[4] == 2
+    let malformed = std.enc.hex_decode_vec("a300") ?? []
+    assert feed(malformed, mut s) == 0
+    let block = std.enc.hex_decode_vec("a3858100008082") ?? []
+    s[4] = 3
+    s[5] = 7
+    s[6] = 1
+    s[7] = 1
+    for i in 0..block.len() { assert feed(block[..i], mut s) == 1 && s[5] == 7 }
+    assert feed(block, mut s) == 3 && s[2] == 1 && s[3] == 0
+}

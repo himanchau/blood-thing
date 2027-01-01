@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name=referrer content="strict-origin-when-cross-origin">
+<style>
+*{margin:0;border:0;cursor:none}html,body,iframe{width:100%;height:100%;overflow:hidden;background:black;display:block}
+</style></head><body>
+<iframe id="p" src="https://www.youtube.com/embed/VIDEO_ID?playsinline=1&amp;controls=0&amp;autoplay=1&amp;fs=0&amp;enablejsapi=1&amp;origin=http%3A%2F%2F127.0.0.1%3A8097&amp;start=START_AT" title="YouTube" allow="autoplay; fullscreen" allowfullscreen></iframe>
+<script>
+let player;
+const signal=s=>fetch('/'+s,{headers:{'X-Dash':'panel'},cache:'no-store',mode:'same-origin'});
+async function commands(){
+  for(;;) {
+    try{
+      const r=await signal('control');
+      if(!r.ok)return;
+      if((await r.text())==='k'){
+        const state=player.getPlayerState();
+        if(state===1||state===3)player.pauseVideo();
+        else player.playVideo();
+      }
+    }catch{await new Promise(resolve=>setTimeout(resolve,500))}
+  }
+}
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{events:{
+    onReady:()=>{signal('ready');commands()},
+    onStateChange:e=>{const label=({0:'ended',1:'playing',2:'paused',3:'buffering'})[e.data];if(label)signal(label)},
+    onError:()=>signal('error')
+  }});
+}
+</script>
+<script async src="https://www.youtube.com/iframe_api"></script>
+</body></html>

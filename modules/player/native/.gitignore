@@ -1,0 +1,7 @@
+.local/
+.blood/
+*.ivf
+*.webm
+*.rgb
+*.ppm
+*.mp4

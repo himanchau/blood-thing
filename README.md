@@ -136,6 +136,10 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
   <img src="docs/snake.png" width="49%" alt="Snake on Car Thing">
 </p>
 
+### Play video on the Car Thing
+
+The [experimental player](https://github.com/himanchau/blood-thing/tree/experimental/player/modules/player) runs local clips and public web video on the Car Thing. It builds separately from the installer and Mac app.
+
 ### See the physical screen on your Mac
 
 Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about playback and mirroring](docs/video.md).
