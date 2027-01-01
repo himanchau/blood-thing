@@ -1,0 +1,54 @@
+namespace blood_thing
+
+priv fn slug_ok(slug: str) -> bool {
+    if slug.is_empty() || slug.len() > 26 || !std.text.is_ascii_lower(slug.byte(0)) { return false }
+    for i in 0..slug.len() {
+        let b = slug.byte(i)
+        if !std.text.is_ascii_lower(b) && !std.text.is_ascii_digit(b) && b != 45 { return false }
+    }
+    !slug.ends_with("-") && !slug.contains("--")
+}
+
+pub fn scaffold(slug: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if !slug_ok(slug) {
+        std.sys.Stdio.eprintln("Use a short lowercase app ID such as desk-light")
+        return 2
+    }
+    for existing in catalog() {
+        if existing.menu.id == slug { return 2 }
+    }
+    let name = slug.replace("-", "_")
+    let dir = "apps/$slug"
+    let path = "$dir/app.blood"
+    if std.sys.Fs.exists(dir)? { return 2 }
+    let registry = std.sys.Fs.read_text("extensions.blood")?
+    let marker = "// New apps"
+    if registry.split(marker).len() != 2 { return 2 }
+    let code = """
+        namespace blood_thing
+
+        pub fn app_${name}() -> App {
+            App {
+                menu: Preset { id: "$slug", name: "$slug" }
+                visual: "bars"
+                channels: [
+                    Channel { id: "a", title: "First", label: "$slug", level: .Some(25), step: 5, on: true },
+                    Channel { id: "b", title: "Second", label: "$slug", level: .Some(50), step: 5, on: true },
+                ]
+            }
+        }
+        """
+    std.sys.Fs.create_dir(dir)?
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(code))?
+    let next = registry.replace(marker, "app_${name}(),\n        $marker")
+    std.sys.Fs.write_atomic("extensions.blood", std.bytes.of_str(next))?
+    std.sys.Stdio.eprintln("Created $path · rebuild to open it in the app menu")
+    0
+}
+
+test "scaffolds accept only safe app IDs" {
+    assert slug_ok("desk-light")
+    assert !slug_ok("../settings")
+    assert !slug_ok("a--b")
+    assert !slug_ok("")
+}

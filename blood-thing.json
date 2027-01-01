@@ -1,0 +1,19 @@
+{
+  "presets": ["relay", "video", "mac", "spotify"],
+  "accent": "#ff383d",
+  "dragPixels": 14,
+  "holdMs": 520,
+  "refreshMs": 5000,
+  "steps": {
+    "mac": 2
+  },
+  "disabled": [],
+  "idleSeconds": 90,
+  "keys": {
+    "F13": "left",
+    "F14": "right",
+    "F15": "press",
+    "F16": "save",
+    "F17": "video"
+  }
+}

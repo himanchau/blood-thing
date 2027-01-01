@@ -1,0 +1,17 @@
+namespace blood_thing
+
+// Explicit registration fixes menu order and keeps unreviewed apps out of the catalog.
+pub fn catalog() -> Vec<App> {
+    [
+        app_agents(),
+        app_switcher(),
+        app_spotify(),
+        app_standby(),
+        app_inbox(),
+        app_video(),
+        app_snake(),
+        app_orbit(),
+        app_bloom(),
+        // New apps
+    ]
+}

@@ -1,0 +1,5 @@
+namespace blood_thing
+
+pub fn app_inbox() -> App {
+    App { menu: Preset { id: "inbox", name: "Inbox" }, channels: [Channel { id: "mcp", title: "Agent inbox" }] }
+}

@@ -1,0 +1,9 @@
+namespace blood_thing
+
+pub fn app_snake() -> App {
+    App {
+        menu: Preset { id: "snake", name: "Snake" }
+        visual: "sun"
+        channels: [Channel { id: "board", title: "Snake", label: "Car Thing", subtitle: "Press the dial on your device to play", description: "Turn to steer · Press to pause" }]
+    }
+}

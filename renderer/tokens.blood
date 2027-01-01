@@ -1,0 +1,6 @@
+namespace relay
+
+@export("shell_tokens")
+pub fn shell_tokens(percent: i32, ms: i32, accent: i32, mut colors: [i32]) -> u32 {
+    agent_tokens.shell_tokens(percent, ms, accent, mut colors)
+}

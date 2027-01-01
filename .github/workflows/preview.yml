@@ -1,0 +1,35 @@
+name: Preview checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Test the host adapters and native bridge
+        run: node --test tests/{telemetry,relay,spotify,video,native-bridge}.test.mjs
+      - name: Test simulated devices and radio
+        run: |
+          npm run test:installer
+          npm run test:radio
+      - name: Verify the portable release from a clean extraction
+        run: |
+          npm run release:zip
+          cd dist
+          shasum -a 256 -c blood-thing-preview.zip.sha256
+          unzip -q blood-thing-preview.zip
+          cd blood-thing
+          ./install --help
+          node installer/bundle.mjs
+          npm run test:installer

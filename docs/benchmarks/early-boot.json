@@ -1,0 +1,92 @@
+{
+  "platform": "One Spotify Car Thing, Thing Labs 8.9.2 USB, native launcher, quiet console and early startup",
+  "method": "Consecutive software reboots per build, seconds from Linux start. No power-on clock or optical timing.",
+  "ticksPerSecond": 100,
+  "beforeShaderCache": [
+    {
+      "uiProcess": 1.66,
+      "weston": 1.64,
+      "eglReady": 1.882,
+      "gridProgramReady": 1.963,
+      "inputReady": 1.988,
+      "firstGridSwap": 1.999,
+      "effectsReady": 2.089,
+      "panelEnable": 2.076004,
+      "backlightOn": 2.279772,
+      "adbd": 2.23,
+      "supervisord": 3.47
+    },
+    {
+      "uiProcess": 1.6,
+      "weston": 1.58,
+      "eglReady": 1.817,
+      "gridProgramReady": 1.897,
+      "inputReady": 1.92,
+      "firstGridSwap": 1.931,
+      "effectsReady": 2.022,
+      "panelEnable": 1.994438,
+      "backlightOn": 2.195531,
+      "adbd": 2.17,
+      "supervisord": 3.34
+    },
+    {
+      "uiProcess": 1.58,
+      "weston": 1.58,
+      "eglReady": 1.819,
+      "gridProgramReady": 1.898,
+      "inputReady": 1.92,
+      "firstGridSwap": 1.93,
+      "effectsReady": 2.02,
+      "panelEnable": 1.991019,
+      "backlightOn": 2.195104,
+      "adbd": 2.17,
+      "supervisord": 3.35
+    }
+  ],
+  "withLocalShaderCache": [
+    {
+      "uiProcess": 1.59,
+      "weston": 1.62,
+      "eglReady": 1.846,
+      "gridProgramReady": 1.848,
+      "inputReady": 1.864,
+      "firstGridSwap": 1.874,
+      "effectsReady": 2.003,
+      "panelEnable": 1.981353,
+      "backlightOn": 2.183628,
+      "adbd": 2.18,
+      "supervisord": 3.34
+    },
+    {
+      "uiProcess": 1.58,
+      "weston": 1.59,
+      "eglReady": 1.816,
+      "gridProgramReady": 1.818,
+      "inputReady": 1.84,
+      "firstGridSwap": 1.85,
+      "effectsReady": 1.964,
+      "panelEnable": 1.940858,
+      "backlightOn": 2.144632,
+      "adbd": 2.14,
+      "supervisord": 3.3
+    },
+    {
+      "uiProcess": 1.62,
+      "weston": 1.62,
+      "eglReady": 1.851,
+      "gridProgramReady": 1.853,
+      "inputReady": 1.868,
+      "firstGridSwap": 1.878,
+      "effectsReady": 2.007,
+      "panelEnable": 1.996221,
+      "backlightOn": 2.203836,
+      "adbd": 2.24,
+      "supervisord": 3.41
+    }
+  ],
+  "notes": [
+    "First grid swap is the first completed eglSwapBuffers call. Driver markers cannot establish visible pixels or a sustained frame rate.",
+    "Confirmed the supervised UI, three input handles, radio startup and the A/B confirmation on every boot in both groups.",
+    "An earlier trial selected the fallback system after unconfirmed boots. It had no Dash frame. Both groups above are after the confirmation fix."
+  ]
+}

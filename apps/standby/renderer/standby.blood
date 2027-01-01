@@ -1,0 +1,79 @@
+namespace standby_rain
+
+// Two Dash slashes (x, y, width, height), then up to 50 trails of 16
+// characters (left, baseline, ASCII, RGB). Return the number of words used.
+pub fn shell_rain(ms: i32, accent: i32, mut out: [i32]) -> u32 {
+    if out.len() < 3208 { return 0u32 }
+    let time = std.num.max(ms, 0) % 60000
+    let t = time.to_f64() * 6.283185307179586 / 60000.0
+    let beat = time % 6000
+    let blink = std.num.min((beat - 4250).abs(), (beat - 4560).abs())
+    let height = 4 + std.num.min(34, blink / 4)
+    for i in 0..2u64 {
+        let j = 4 * i
+        out[j] = 379 + 26 * i.to_i32() + (t.cos() * 6.0).to_i32() - height / 4
+        out[j+1] = 143 + ((t * 6.0).sin() * 4.0).to_i32() - height / 2
+        out[j+2] = 16
+        out[j+3] = height
+    }
+
+    // Stable seeds keep each column independent of refresh rate. Each
+    // stream makes a whole number of passes per minute, wrapping offscreen.
+    let alphabet = "01234567890123456789ABCDEFHKMNRTXZ<>/+=*#"
+    let rng = std.rand.seeded(709)
+    let used = 8u64
+    for col in 0..50u64 {
+        let x = 3 + col.to_i32() * 16
+        let passes = rng.range_i32(4, 10)
+        let offset = rng.range_i32(0, 800)
+        let length = rng.range_i32(8, 17)
+        let light = rng.range_i32(132, 256)
+        let head = (offset + time * passes * 800 / 60000) % 800
+        for row in 0..16u64 {
+            let age = row.to_i32()
+            let y = head - age * 18
+            let seed = rng.range_i32(0, 60000)
+            if age < length && y >= 0 && y < 496 {
+                // Feather the rain away from the clock, eyes and status.
+                let dx = (x + 5 - 400).abs()
+                let dy = (y - 245).abs()
+                let edge = std.num.max(dx - 185, (dy - 62) * 2)
+                let face = std.num.max(dx - 72, dy - 110)
+                let mask = std.num.clamp(std.num.min(edge, face) * 3, 0, 255)
+                let fade = (length - age) * light / length
+                let ink = if age == 0 { palette.tint(accent, 0xffffff, 104) } else { accent }
+                let strength = if age == 0 { (light + 255) / 2 } else { fade }
+                let intensity = strength * mask / 255
+                if intensity > 10 {
+                    // The bright leading character changes fastest.
+                    let period = if age == 0 { 200 } else { 1000 }
+                    let tick = (time + seed) / period
+                    let index = (seed + tick * 17).to_u64() % alphabet.len()
+                    out[used] = x
+                    out[used+1] = y
+                    out[used+2] = alphabet.byte(index).to_i32()
+                    out[used+3] = palette.tint(0x08090b, ink, intensity)
+                    used += 4
+                }
+            }
+        }
+    }
+    used.to_u32()
+}
+
+test "rain stays in bounds, clears the clock and blinks" {
+    let data = [0i32; 3208]
+    assert shell_rain(0, 0xff383d, mut data[0..3207]) == 0 && data[0] == 0
+    for k in 0..31u64 {
+        let n = shell_rain(k.to_i32() * 1981, 0xff383d, mut data).to_u64()
+        assert n > 400 && n <= 3208 && n % 4 == 0
+        for i in 2..(n / 4) {
+            let x = data[4*i]
+            let y = data[4*i+1]
+            assert x >= 0 && x + 10 <= 800 && y >= 0 && y < 496
+            assert (x + 5 - 400).abs() > 185 || (y - 245).abs() > 62
+            assert data[4*i+2] >= 33 && data[4*i+2] <= 90
+        }
+    }
+    assert shell_rain(4250, 0xff383d, mut data) > 8 && data[3] == 4
+}

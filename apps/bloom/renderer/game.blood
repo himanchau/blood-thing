@@ -1,0 +1,238 @@
+namespace bloom_game
+
+// Bloom: a first-person sentry game. A full turn is 36 clicks.
+// 7 shields, 8 aim, 9 target, 10 consecutive hits, 11 cleared,
+// 12 pulse cooldown, 13 visual turn lag (thousandths of a click).
+priv fn bloom_spawn(mut s: [i32]) {
+    let d = arcade.game_random(mut s, 8)
+    s[9] = (s[8] + (if d < 4 { d + 1 } else { 32 + d - 4 })) % 36
+    s[3] = 0
+    s[4] = 3100 - s[11] * 145
+}
+
+pub fn step(event: i32, delta: i32, elapsed: i32, mut s: [i32]) -> u32 {
+    if s[0] == 0 || (s[0] >= 4 && event == 2) {
+        arcade.reset(mut s, 3400)
+        s[13] = 0
+        s[7] = 3
+        s[9] = 2
+    }
+    if event == 3 || event == 4 {
+        if s[0] == 2 { s[0] = 3 }
+    } else if event == 2 && s[0] != 2 {
+        s[0] = 2
+    } else if event == 1 && s[0] == 2 {
+        let steps = delta % 36
+        s[8] = (s[8] + 36 + steps) % 36
+        s[13] = std.num.clamp(s[13] - steps * 1000, -1500, 1500)
+    } else if event == 2 && s[12] == 0 && s[0] == 2 {
+        s[12] = 180
+        s[13] = 0
+        if s[8] == s[9] {
+            s[10] += 1
+            s[11] += 1
+            arcade.reward(mut s, 100 + (s[10] - 1) * 25)
+            if s[11] == 12 { s[0] = 5 } else { bloom_spawn(mut s) }
+        } else { s[10] = 0 }
+    } else if s[0] == 2 && event == 0 {
+        let ms = arcade.advance(mut s, elapsed)
+        s[13] -= std.num.clamp(s[13], -ms * 14, ms * 14)
+        s[12] = std.num.max(0, s[12] - ms)
+        if s[3] >= s[4] {
+            s[7] -= 1
+            s[10] = 0
+            s[6] = -320
+            if s[7] == 0 {
+                s[0] = 4
+                s[3] = s[4]
+            } else { bloom_spawn(mut s) }
+        }
+    }
+    if s[0] == 2 { 1u32 } else { 0u32 }
+}
+
+// Native 800 × 480 red intensity. One byte per panel pixel, including the HUD
+// background. The GLES pass multiplies each sample by pure red over black.
+priv fn bloom_box(mut pixels: [u8], x: i32, y: i32, w: i32, h: i32, ink: i32) {
+    let left = std.num.max(0, x)
+    let top = std.num.max(0, y)
+    let right = std.num.min(800, x + w)
+    let bottom = std.num.min(480, y + h)
+    if left >= right || top >= bottom { return }
+    for j in top.to_u64()..bottom.to_u64() {
+        let start = j * 800 + left.to_u64()
+        let end = j * 800 + right.to_u64()
+        std.slice.fill(mut pixels[start..end], ink.to_u8())
+    }
+}
+
+// Cast a ray for every physical column. The two horizontal planes use
+// fixed-point texture coordinates stepped along each scanline.
+priv fn vault(mut pixels: [u8], angle: f64) {
+    let (sn, cs) = angle.sin_cos()
+    for row in 0..240u64 {
+        let y = row.to_i32()
+        let d = 240 - y
+        let scale = 4096.0 / d.to_f64()
+        let ax = (cs * 420.0 * scale).to_i32()
+        let ay = (sn * 420.0 * scale).to_i32()
+        let dx = (-sn * scale).to_i32()
+        let dy = (cs * scale).to_i32()
+        for col in 0..800u64 {
+            let offset = col.to_i32() - 400
+            let u = (ax + dx * offset) & 4095
+            let v = (ay + dy * offset) & 4095
+            let seam = u < 64 || v < 64
+            let roof: i32 = if seam { 24 } else if (u < 196 || v < 196) && y > 55 { 46 } else { 8 }
+            let floor = if seam { 56 } else if u < 112 || v < 112 { 5 } else { 13 + (d / 20) }
+            pixels[row * 800 + col] = roof.to_u8()
+            pixels[(479 - row) * 800 + col] = floor.to_u8()
+        }
+    }
+    for col in 0..800u64 {
+        let x = col.to_i32()
+        let u = (x - 400).to_f64() / 420.0
+        let a = cs - sn * u
+        let b = sn + cs * u
+        let side = a.abs() < b.abs()
+        let depth = std.num.max(a.abs(), b.abs())
+        let coord = if side { a } else { b }
+        let panel = ((1.0 + coord / depth) * 512.0).to_i32()
+        let slot = panel % 128
+        let h = (depth * 104.0).to_i32()
+        let top = 240 - h
+        let edge = slot < 10 || slot > 117
+        let tone = if side { 56 } else { 76 }
+        let wall = if edge { 9 } else if slot == 10 { 144 } else { tone }
+        bloom_box(mut pixels, x, top, 1, h * 2, wall)
+        if !edge {
+            let lamp = if panel / 128 % 3 == 0 { 235 } else { 158 }
+            bloom_box(mut pixels, x, top + 5, 1, 8, lamp)
+            bloom_box(mut pixels, x, 240 + h - 9, 1, 5, lamp)
+            bloom_box(mut pixels, x, top - 4, 1, 3, 98)
+            bloom_box(mut pixels, x, 240 + h + 3, 1, 4, 8)
+            if slot > 20 && slot < 107 {
+                bloom_box(mut pixels, x, top + 22, 1, h*2 - 44, 14)
+                for k in 0..7u64 {
+                    let bar = top + 26 + (h*2-50)*k.to_i32()/7
+                    let light = slot > 96 && slot < 102 && (k + col/128) % 3 != 0
+                    bloom_box(mut pixels, x, bar, 1, 6, if light { 205 } else { 36 })
+                    if slot % 9 < 2 { bloom_box(mut pixels, x, bar+7, 1, 3, 48) }
+                }
+            }
+        } else if slot == 3 || slot == 4 {
+            bloom_box(mut pixels, x, top - 12, 1, h * 2 + 24, 103)
+        }
+    }
+}
+
+priv fn bloom_drone(mut pixels: [u8], cx: i32, cy: i32, r: i32, t: f64) {
+    // Eight separate petals orbit a circular core, with a dark keyline
+    // between the moving silhouette and the wall behind it.
+    for k in 0..8u64 {
+        let (dy, dx) = (t * 0.45 + k.to_f64() * 0.7853981634).sin_cos()
+        let size = r / 2
+        let x = cx + (dx * r.to_f64() * 0.84).to_i32() - size/2
+        let y = cy + (dy * r.to_f64() * 0.84).to_i32() - size/2
+        bloom_box(mut pixels, x-3, y-3, size+6, size+6, 0)
+        bloom_box(mut pixels, x, y, size, size, 205)
+        bloom_box(mut pixels, x+2, y+1, size-4, 4, 255)
+        bloom_box(mut pixels, x+2, y+size-4, size-4, 4, 111)
+    }
+    for j in 0..(2*r+1).to_u64() {
+        let y = j.to_i32() - r
+        for i in 0..(2*r+1).to_u64() {
+            let x = i.to_i32() - r
+            let d = (x*x+y*y)*100 / (r*r)
+            if d < 40 && cx+x >= 0 && cx+x < 800 && cy+y >= 0 && cy+y < 480 {
+                let ink: i32 = if d < 6 { 255 } else if d < 16 { 184 } else if d < 26 { 18 } else if d < 32 { 255 } else { 0 }
+                pixels[((cy+y)*800 + cx+x).to_u64()] = ink.to_u8()
+            }
+        }
+    }
+}
+
+pub fn frame(s: [i32], mut pixels: [u8]) -> u32 {
+    if s.len() < 14 || pixels.len() < 384000 || s[4] < 1 || s[3] < 0 || s[3] > s[4] ||
+       s[8] < 0 || s[8] >= 36 || s[9] < 0 || s[9] >= 36 || s[12] < 0 || s[12] > 180 { return 0u32 }
+    let turn = 6.283185307179586 / 36.0
+    let lag = s[13].to_f64() / 1000.0
+    vault(mut pixels, (s[8].to_f64() + 3.5 + lag) * turn)
+    let offset = (s[9] - s[8] + 54) % 36 - 18
+    let (sx, cz) = ((offset.to_f64() - lag) * turn).sin_cos()
+    let progress = s[3].to_f64() / s[4].to_f64()
+    let t = s[3].to_f64() * 0.003
+    if cz > 0.55 && s[0] < 4 {
+        let cx = 400 + (420.0 * sx / cz).to_i32()
+        let cy = 240 + (t.sin() * 8.0).to_i32()
+        let radius = (39.0 / ((1.0 - progress * 0.72) * cz)).to_i32()
+        bloom_drone(mut pixels, cx, cy, radius, t)
+    }
+    if offset.abs() >= 4 {
+        for k in 0..37u64 {
+            let j = k.to_i32() - 18
+            bloom_box(mut pixels, if offset < 0 { 24+j.abs() } else { 768-j.abs() }, 240+j, 8, 1, 255)
+        }
+    }
+    if s[6] > 0 && s[6] <= 320 {
+        for k in 0..24u64 {
+            let (dy,dx) = (k.to_f64()*0.2617993878).sin_cos()
+            let r = (340-s[6]).to_f64() * (if k%2==0 { 0.58 } else { 0.36 })
+            bloom_box(mut pixels, 397+(dx*r).to_i32(), 237+(dy*r).to_i32(), 6, 6, if k%2==0 { 255 } else { 126 })
+        }
+    }
+    let recoil = s[12] / 5
+    for k in 0..144u64 {
+        let y = 336 + recoil + k.to_i32()
+        let w = 14 + k.to_i32()/2
+        bloom_box(mut pixels, 400-w, y, w*2, 1, 0)
+        bloom_box(mut pixels, 404-w, y, w*2-8, 1, if k%22 < 3 { 121 } else { 52 })
+        bloom_box(mut pixels, 393, y, 14, 1, if k < 19 { 238 } else { 13 })
+        bloom_box(mut pixels, 402-w, y, 4, 1, 203)
+        bloom_box(mut pixels, 394+w, y, 4, 1, 203)
+        if k > 44 && k < 83 {
+            bloom_box(mut pixels, 374, y, 52, 1, if k < 48 || k > 79 { 98 } else { 8 })
+            if k > 53 && k < 74 {
+                bloom_box(mut pixels, 391 - (k.to_i32()-54)/2, y, 9, 1, 255)
+                bloom_box(mut pixels, 407 - (k.to_i32()-54)/2, y, 9, 1, 255)
+            }
+        }
+    }
+    if s[12] > 85 {
+        bloom_box(mut pixels, 394, 240, 12, 96+recoil, 185)
+        bloom_box(mut pixels, 398, 240, 4, 96+recoil, 255)
+    }
+    for side in 0..2u64 {
+        let d = if side == 0 { -34 } else { 19 }
+        bloom_box(mut pixels, 398, 240+d, 4, 15, 0)
+        bloom_box(mut pixels, 400+d, 238, 15, 4, 0)
+        bloom_box(mut pixels, 399, 241+d, 2, 13, 255)
+        bloom_box(mut pixels, 401+d, 239, 13, 2, 255)
+    }
+    384000u32
+}
+
+test "bloom turns, scores, pauses, loses and restarts" {
+    let s = [0i32; 484]
+    assert step(2, 0, 0, mut s) == 1 && s[7] == 3
+    assert step(1, 2, 0, mut s) == 1
+    assert step(2, 0, 0, mut s) == 1 && s[1] == 100
+    assert step(4, 0, 0, mut s) == 0 && s[0] == 3
+    assert step(2, 0, 0, mut s) == 1
+    for i in 0..41u64 { let _ = step(0, 0, 250, mut s) }
+    assert s[0] == 4 && s[7] == 0
+    assert step(2, 0, 0, mut s) == 1 && s[1] == 0 && s[2] == 100
+}
+
+test "bloom can clear all twelve targets, including wraparound" {
+    let s = [0i32; 484]
+    assert step(2, 0, 0, mut s) == 1
+    for i in 0..12u64 {
+        let clicks = (s[9] - s[8] + 54) % 36 - 18
+        assert step(1, clicks, 0, mut s) == 1
+        assert step(0, 0, 200, mut s) == 1
+        let running = step(2, 0, 0, mut s)
+        assert (running == 0) == (i == 11)
+    }
+    assert s[0] == 5 && s[7] == 3 && s[11] == 12 && s[1] == 2850
+}

@@ -1,0 +1,82 @@
+namespace blood_thing
+
+// The catalog is safe to install on a disconnected device. No project
+// names, session identifiers or activity reports go into the ARM bundle.
+pub fn app_agents() -> App {
+    App { menu: Preset { id: "relay", name: "Agents" }, channels: [
+        Channel { id: "offline", label: "Agent sessions", title: "Waiting for the Mac",
+            subtitle: "Connect the bridge to switch terminals",
+            description: "Enable Ghostty or register a Terminal session" },
+    ] }
+}
+
+priv fn relay_run(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let command = std.sys.argv_command(args)
+    command.stdout = std.sys.Stream.Capture
+    std.sys.timeout(mut command, 2_000_000_000)
+    let output = std.sys.Process.run(command) ?? return .None
+    .Some(output.stdout.trim())
+}
+
+priv fn relay_install(mut app: App, move rows: Vec<Channel>) {
+    let old = app.channels[app.index].id.clone()
+    app.index = 0
+    for i in 0..rows.len() {
+        if rows[i].id == old { app.index = i }
+    }
+    if old != rows[app.index].id { app.detail = false }
+    app.channels = move rows
+    app.live = true
+}
+
+// Called on a loopback read or a press. Turning the dial is always local
+// to the cached selection, with no Apple events or filesystem access.
+pub fn refresh_relay(mut app: App, cached_terminals: bool) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let ghostty = (std.sys.Env.var("BLOOD_THING_GHOSTTY") ?? "") == "1"
+    let registered = false
+    let files = std.sys.Fs.list(".local/sessions") ?? []
+    for file in files {
+        if file.name.ends_with(".json") { registered = true }
+    }
+    if ghostty || registered || (std.sys.Env.var("BLOOD_THING_AGENTS") ?? "") == "1" {
+        // Apple events can stall for a second. When browsing an agent, keep
+        // terminal rows in memory. A focus press always rechecks the full list.
+        let mode = if cached_terminals { "agents" } else { "list" }
+        let raw = relay_run(["/usr/bin/env", "node", "apps/agents/relay.mjs", mode]) ?? return false
+        let rows = std.json.decode<Vec<Channel>>(raw) ?? return false
+        if cached_terminals {
+            for item in app.channels {
+                if item.command && rows.len() < 64 { rows.push(item.clone()) }
+            }
+            if rows.is_empty() {
+                rows.push(Channel { id: "empty", title: "No sessions", label: "Agent sessions" })
+            }
+        }
+        if rows.is_empty() || rows.len() > 64 { return false }
+        relay_install(mut app, move rows)
+    } else {
+        relay_install(mut app, [Channel { id: "waiting", label: "Agent sessions", title: "No sessions",
+            subtitle: "Enable Ghostty or register a Terminal session",
+            description: "See docs/relay.md on the Mac" }])
+    }
+    true
+}
+
+pub fn focus_relay(item: Channel) -> bool needs { std.sys.Process } {
+    if !item.command { return false }
+    relay_run(["/usr/bin/env", "node", "apps/agents/relay.mjs", "focus", item.id.clone()]).is_some()
+}
+
+test "Relay preserves a selected terminal by ID and rejects a vanished selection" {
+    let relay = app_agents()
+    assert !relay.live && !relay.channels[0].command
+    let a = Channel { id: "g:one:50", label: "Codex", title: "Repo", command: true }
+    let b = Channel { id: "g:two:52", label: "Codex", title: "Repo", command: true }
+    relay_install(mut relay, [a.clone(), b.clone()])
+    relay.index = 1
+    relay.detail = true
+    relay_install(mut relay, [b.clone(), a.clone()])
+    assert relay.live && relay.index == 0 && relay.detail
+    relay_install(mut relay, [a.clone()])
+    assert relay.channels[relay.index].id != b.id && !relay.detail
+}

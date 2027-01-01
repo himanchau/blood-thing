@@ -1,0 +1,45 @@
+namespace relay
+
+// A stress scene for the same 720×94 viewport. Each strand is one continuous
+// ribbon with 240 segments. XY is in 1/64 pixels. Z is additive intensity.
+priv fn edge(x: f64, t: f64, layer: f64, phase: f64) -> f64 {
+    let taper = (x * 3.141592653589793).sin()
+    let sweep = (x * 11.0 + layer * 3.3 - t * 1.6 + phase).sin()
+    let twist = (x * 19.0 - t * 2.1 - layer * 5.0 + phase).cos()
+    let crest = (x * 6.28 + layer * 2.2 + t * 0.8).sin()
+    47.0 + taper * (23.0 * sweep + 11.0 * twist + 9.0 * crest)
+}
+
+priv fn vertex(mut out: [u16], at: u64, x: u16, y: u16, ink: u16) {
+    out[at] = x
+    out[at + 1] = y
+    out[at + 2] = ink
+}
+
+@export("wave_ribbon")
+pub fn wave_ribbon(seconds: f64, index: u32, strands: u32, mut out: [u16]) -> u32 {
+    if strands == 0 || strands > 128 { return 0u32 }
+    let layers = strands.to_u64()
+    if out.len() < layers * 4320 { return 0u32 }
+    let phase = index.to_f64() * 0.7
+    for i in 0..layers {
+        let z = i.to_f64() / layers.to_f64()
+        let ink = (65535.0 * (0.048 + 0.62 * (-6.0 * z).exp())).to_u16()
+        let thickness = (64.0 * (0.8 + 0.8 * (1.0 - z))).to_u16()
+        let previous = 3008u16
+        for s in 0..240u64 {
+            let x = (s * 192).to_u16()
+            let right = x + 192u16
+            let y = (64.0 * edge((s + 1).to_f64() / 240.0, seconds, z, phase)).to_u16()
+            let j = (i * 240 + s) * 18
+            vertex(mut out, j, x, previous, ink)
+            vertex(mut out, j + 3, x, previous + thickness, ink)
+            vertex(mut out, j + 6, right, y + thickness, ink)
+            vertex(mut out, j + 9, x, previous, ink)
+            vertex(mut out, j + 12, right, y + thickness, ink)
+            vertex(mut out, j + 15, right, y, ink)
+            previous = y
+        }
+    }
+    strands * 1440u32
+}

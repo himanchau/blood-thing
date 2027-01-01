@@ -1,0 +1,87 @@
+namespace blood_thing
+
+pub fn app_video() -> App {
+    App { menu: Preset { id: "video", name: "Video" }, visual: "sun", channels: [
+        Channel { id: "offline", label: "Mac media keys", title: "Waiting for Mac",
+            subtitle: "Connect the Mac bridge to control playback" },
+    ] }
+}
+
+@derive(std.Json)
+priv struct Playing {
+    priv title: str = ""
+    priv artist: str = ""
+    priv playing: bool = false
+    priv elapsedTimeNowMicros: i64 = 0
+    priv durationMicros: i64 = 0
+}
+
+priv fn video_time(seconds: i64) -> str {
+    let out = "${seconds / 60}:"
+    std.text.push_u64_pad_start(mut out, (seconds % 60).to_u64(), 2, std.text.Char('0'))
+    move out
+}
+
+priv fn now_playing(data: str) -> Channel {
+    let row = Channel { id: "media", label: "Mac media keys", title: "Play / Pause",
+        subtitle: "Controls the active Mac player", status_hint: true,
+        status: "Turn to skip  ·  Press to toggle", transport: true, dial: "keys" }
+    if data == "permission" {
+        row.title = "Enable media keys"
+        row.subtitle = "Install media-control or allow Accessibility"
+        row.status = ""
+        row.status_hint = false
+        return move row
+    }
+    let p = std.json.decode<Playing>(data) ?? return move row
+    row.on = p.playing
+    row.dial = "player"
+    row.label = if row.on { "Playing" } else { "Paused" }
+    row.title = if p.title.is_empty() || p.title.len() > 240 { "Now Playing" } else { p.title.clone() }
+    row.subtitle = if p.artist.is_empty() || p.artist.len() > 240 { "Mac  ·  Now Playing" } else { p.artist.clone() }
+    let duration = p.durationMicros / 1000000
+    if duration > 0 && duration <= 604800 {
+        let position = std.num.clamp(p.elapsedTimeNowMicros / 1000000, 0, duration)
+        row.level = .Some(position * 100 / duration)
+        row.metrics = [video_time(position), "", video_time(duration)]
+    }
+    move row
+}
+
+pub fn refresh_video(mut app: App) -> bool needs { std.sys.Process } {
+    let data = run_program(["/bin/sh", "scripts/mac.sh", "now"]) ?? return false
+    app.channels[0] = now_playing(data)
+    app.live = true
+    true
+}
+
+priv fn video_key(action: str, delta: i64) -> str {
+    match action {
+        "press" => "play",
+        "previous" | "next" => action.clone(),
+        "turn" | "hold_turn" => if delta > 0 { "next" } else if delta < 0 { "previous" } else { "" },
+        _ => "",
+    }
+}
+
+pub fn video_input(app: App, event: Gesture) -> str needs { std.sys.Process } {
+    if !app.live { return "Connect the Mac bridge" }
+    let key = video_key(event.action, event.delta)
+    if key.is_empty() { return "" }
+    let result = run_program(["/bin/sh", "scripts/mac.sh", key.clone()]) ?? ""
+    if result == "permission" { return "Allow Accessibility or install media-control" }
+    if result != "sent" { return "Media key unavailable" }
+    match key { "play" => "Play / Pause", "next" => "Next", _ => "Previous" }
+}
+
+test "Video directs one media key per gesture and never replays a hold" {
+    assert video_key("press", 0) == "play"
+    assert video_key("turn", 12) == "next"
+    assert video_key("turn", -6) == "previous"
+    assert video_key("turn", 0).is_empty()
+    assert video_key("hold", 0).is_empty()
+    assert video_key("read", 0).is_empty()
+    let row = now_playing("{\"title\":\"Walkthrough\",\"durationMicros\":80000000,\"elapsedTimeNowMicros\":20000000,\"playing\":true,\"extra\":true}")
+    assert row.title == "Walkthrough" && row.on && row.level == .Some(25)
+    assert now_playing("null").level.is_none()
+}

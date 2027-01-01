@@ -1,0 +1,32 @@
+namespace blood_thing
+
+// Only the loopback host may opt into these actions. All command arguments
+// come from typed app state or local registrations, never the request body.
+priv fn run_program(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let command = std.sys.argv_command(args)
+    command.stdout = std.sys.Stream.Capture
+    std.sys.timeout(mut command, 4_000_000_000)
+    let output = std.sys.Process.run(command) ?? return .None
+    .Some(output.stdout.trim())
+}
+
+pub fn refresh_local(mut app: App, opening: bool) -> bool needs { std.sys.Process, std.sys.Env } {
+    match app.menu.id {
+        "video" => {
+            if (std.sys.Env.var("BLOOD_THING_MAC") ?? "") != "1" { return true }
+            refresh_video(mut app)
+        },
+        "mac" => refresh_switcher(mut app, opening),
+        "spotify" => refresh_spotify(mut app),
+        _ => true,
+    }
+}
+
+pub fn apply_local(app: App, output: Output) -> bool needs { std.sys.Process } {
+    let item = app.channels[app.index]
+    match app.menu.id {
+        "mac" => apply_switcher(item, output),
+        "relay" => focus_relay(item),
+        _ => false,
+    }
+}

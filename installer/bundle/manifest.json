@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target": "thinglabs-8.9.2-armhf",
+  "sha256": {
+    "blood-thing": "8cf70e4b96614b58c78b08bf6b41e9f0618216af09c2314b0e0c8477f6fefb55",
+    "libwave.so": "ae36d588cc899c3fdea34ea417b620e93190ca4c16f832d858391a57b5f70072",
+    "blood-radio": "07530873c18c8197996f78c8f59fbecae73e59b9fbdf897c13ec81329c6c6918",
+    "apps.json": "b3780d4d51150f1ecacbea17d622e05362fbbdda013193832c4975ab623244fa",
+    "catalog.tsv": "53f0f78070167dc4d6ff92b6fe1122af545219bd4b5009643ccbe3dbf462bd41"
+  }
+}

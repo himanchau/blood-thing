@@ -1,0 +1,15 @@
+Package {
+    name: "relay"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "agent_tokens" }
+        Dep { name: "standby_rain" }
+        Dep { name: "snake_game" }
+        Dep { name: "orbit_game" }
+        Dep { name: "bloom_game" }
+        Dep { name: "arcade" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood }
+    ]
+    ffi: Ffi { symbols: ["wave_open", "wave_step", "wave_close", "wave_gpu_step", "wave_ribbon", "wave_vertex_shader", "wave_fragment_shader", "shell_input", "shell_layout", "shell_tokens", "shell_rain", "shell_dash", "game_step", "bloom_frame"] }
+}

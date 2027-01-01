@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.gif binary
+*.mp4 binary
+*.mkv binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.wasm binary
+installer/bundle/blood-thing binary
+installer/bundle/libwave.so binary
+installer/bundle/apps.json binary
+installer/bundle/blood-radio binary
+installer/bundle/catalog.tsv binary

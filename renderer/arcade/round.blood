@@ -1,0 +1,40 @@
+namespace arcade
+
+// The resident process owns one zero-initialized 484-word block per game.
+// 0 phase (0 new, 1 ready, 2 running, 3 paused, 4 lost, 5 won), 1 score,
+// 2 session best, 3 elapsed ms, 4 period ms, 5 random seed, 6 hit effect ms.
+pub const WORDS: u64 = 484
+
+// Retain the session best and random seed across retries.
+pub fn reset(mut s: [i32], period: i32) {
+    for i in 0..13u64 { if i != 2 && i != 5 { s[i] = 0 } }
+    s[0] = 1
+    s[4] = period
+}
+
+// Cap elapsed time after a debugger stop or slow frame. Carry the
+// remainder through each tick so refresh rate never sets game speed.
+pub fn advance(mut s: [i32], elapsed: i32) -> i32 {
+    let ms = std.num.clamp(elapsed, 0, 250)
+    s[6] -= std.num.clamp(s[6], -ms, ms)
+    s[3] += ms
+    ms
+}
+
+pub fn tick(mut s: [i32]) -> bool {
+    if s[0] != 2 || s[3] < s[4] { return false }
+    s[3] -= s[4]
+    true
+}
+
+pub fn game_random(mut s: [i32], limit: i32) -> i32 {
+    let rng = std.rand.seeded(s[5].to_u64())
+    s[5] = rng.range_i32(1, 2147483647)
+    rng.range_i32(0, limit)
+}
+
+pub fn reward(mut s: [i32], points: i32) {
+    s[1] = std.num.min(s[1] + points, 999999)
+    s[2] = std.num.max(s[2], s[1])
+    s[6] = 320
+}

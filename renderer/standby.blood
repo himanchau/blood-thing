@@ -1,0 +1,6 @@
+namespace relay
+
+@export("shell_rain")
+pub fn shell_rain(ms: i32, accent: i32, mut out: [i32]) -> u32 {
+    standby_rain.shell_rain(ms, accent, mut out)
+}

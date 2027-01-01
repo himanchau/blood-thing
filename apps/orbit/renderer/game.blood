@@ -1,0 +1,66 @@
+namespace orbit_game
+
+// Orbit: 7 lives, 8 bearing, 9 lane (0 inner, 1 outer), 10 gate bearing,
+// 11 gate lane, 12 consecutive catches. Bearings increase clockwise.
+priv fn orbit_gate(mut s: [i32]) {
+    let offset = (s[8] - s[10] + 24) % 24
+    if (offset <= 1 || offset >= 23) && s[9] == s[11] {
+        s[12] += 1
+        arcade.reward(mut s, if s[12] % 5 == 0 { 20 } else { 10 })
+        s[4] = std.num.max(1150, s[4] - 65)
+    } else {
+        s[7] -= 1
+        s[12] = 0
+        s[6] = -320
+        if s[7] == 0 {
+            s[0] = 4
+            return
+        }
+    }
+    // The next gate is always a few clicks away in either direction.
+    let offset_next = arcade.game_random(mut s, 12)
+    s[10] = (s[8] + (if offset_next < 6 { 3 + offset_next } else { 10 + offset_next })) % 24
+    s[11] = arcade.game_random(mut s, 2)
+}
+
+pub fn step(event: i32, delta: i32, elapsed: i32, mut s: [i32]) -> u32 {
+    if s[0] == 0 || (s[0] >= 4 && (event == 2 || event == 3)) {
+        arcade.reset(mut s, 2600)
+        s[7] = 3
+        s[9] = 1
+        s[10] = 4
+        s[11] = 1
+    }
+    if event == 4 {
+        if s[0] == 2 { s[0] = 3 }
+    } else if event == 2 || event == 3 {
+        if s[0] != 2 { s[0] = 2 }
+        else if event == 2 { s[9] = 1 - s[9] }
+        else { s[0] = 3 }
+    } else if s[0] == 2 && event == 1 && delta != 0 {
+        s[8] = (s[8] + 24 + delta % 24) % 24
+    } else if s[0] == 2 && event == 0 {
+        let _ = arcade.advance(mut s, elapsed)
+        while arcade.tick(mut s) { orbit_gate(mut s) }
+    }
+    if s[0] == 2 { 1u32 } else { 0u32 }
+}
+
+test "orbit catches wraparound gates and uses both lanes" {
+    let s = [0i32; 484]
+    assert step(2, 0, 0, mut s) == 1
+    assert step(1, -1, 0, mut s) == 1 && s[8] == 23
+    s[10] = 0
+    s[3] = 2599
+    assert step(0, 0, 1, mut s) == 1 && s[1] == 10 && s[7] == 3
+    assert step(2, 0, 0, mut s) == 1 && s[9] == 0
+    assert step(3, 0, 0, mut s) == 0 && s[0] == 3
+    assert step(2, 0, 0, mut s) == 1
+    for _i in 0..3u64 {
+        s[11] = 1
+        s[3] = s[4] - 1
+        assert step(0, 0, 1, mut s) == (if _i == 2 { 0u32 } else { 1u32 })
+    }
+    assert s[0] == 4 && s[7] == 0
+    assert step(2, 0, 0, mut s) == 1 && s[2] == 10 && s[7] == 3
+}

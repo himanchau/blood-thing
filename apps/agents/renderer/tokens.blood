@@ -1,0 +1,43 @@
+namespace agent_tokens
+
+// Columns fill top to bottom. Brightness is decorative, the number of
+// colored cells is proportional to the reported context window.
+/// 48 columns by 6 rows, one RGB value per cell. Use -1 for unknown
+/// utilization or a negative clock for a stationary frame.
+pub fn shell_tokens(percent: i32, ms: i32, accent: i32, mut colors: [i32]) -> u32 {
+    if colors.len() < 288 { return 0u32 }
+    let filled = (std.num.clamp(percent, 0, 100) * 288 + 50) / 100
+    let span = if percent < 0 { 288 } else { filled }
+    let phase = std.num.max(ms, 0) % 3000
+    // A short group of writes followed by a pause, with a longer rest
+    // between passes. The glint stays inside the actual usage boundary.
+    let travel = phase / 300 * 210 + std.num.min(phase % 300, 210)
+    let head = travel * (span + 36) / 1680
+    for i in 0..288u64 {
+        let n = i.to_i32()
+        let ink = 0x22242a
+        if n < filled {
+            let variation = (n * 73 + n * n * 17 + (n / 6) * 37) % 137
+            ink = palette.tint(0x200f14, accent, 98 + variation)
+        }
+        let age = head - n
+        if ms >= 0 && n < span && age >= 0 && age < 32 {
+            let light = if percent < 0 { 0x686a70 } else if age < 4 { 0xffe6de } else { accent }
+            ink = palette.tint(ink, light, (32 - age) * 255 / 32)
+        }
+        colors[i] = ink
+    }
+    288u32
+}
+
+test "token grid counts real usage, preserves unknowns and bounds glints" {
+    let cells = [0i32; 288]
+    assert shell_tokens(42, 0, 0xff383d, mut cells[0..287]) == 0 && cells[0] == 0
+    for t in 0..31u64 {
+        assert shell_tokens(42, t.to_i32() * 100, 0xff383d, mut cells) == 288
+        for i in 0..288u64 { assert (cells[i] != 0x22242a) == (i < 121) }
+    }
+    assert shell_tokens(-1, -1, 0xff383d, mut cells) == 288 && cells[0] == 0x22242a
+    assert shell_tokens(0, 0, 0xff383d, mut cells) == 288 && cells[0] == 0x22242a
+    assert shell_tokens(110, -1, 0xff383d, mut cells) == 288 && cells[287] != 0x22242a
+}

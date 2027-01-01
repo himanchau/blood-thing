@@ -1,0 +1,64 @@
+namespace relay
+
+// A turn is 1000 units. Keep the fractional angle across repeated detents
+// and reversals, but cap the remaining motion so the dial never queues spins.
+// Pose: center weight, head turn, gaze, eye height, rotation, trail, direction,
+// signed distance left, rate. The caller initializes all nine words to zero.
+@export("shell_dash")
+pub fn shell_dash(boot: i32, blink: i32, direction: i32, elapsed: i32, mut p: [i32]) -> u32 {
+    if p.len() < 9 { return 0u32 }
+    let left = std.num.clamp(p[7], -1400, 1400)
+    let rate = std.num.clamp(p[8], 2, 3)
+    if direction != 0 {
+        let dir = if direction < 0 { -1 } else { 1 }
+        let distance = (left * dir + 2000) % 1000
+        left = dir * (if distance < 400 { distance + 1000 } else { distance })
+        rate = if p[7] == 0 { 2 } else { 3 }
+    }
+    let dir = if left < 0 { -1 } else { 1 }
+    let step = std.num.clamp(elapsed, 0, 1000) * rate
+    left = dir * std.num.max(0, left.abs() - step)
+    p[7] = left
+    p[8] = rate
+    p[0] = 0
+    p[1] = 0
+    p[2] = 0
+    let beat = std.num.clamp(blink, -100, 160)
+    p[3] = std.num.clamp(if beat < 0 { -beat * 10 } else { beat * 7 }, 100, 1000)
+    p[4] = -left
+    p[5] = std.num.min(1000, left.abs() * 5)
+    p[6] = dir
+    if boot >= 0 && boot < 1050 && direction == 0 {
+        // The launcher is already accepting input under the entrance.
+        let t = boot.to_f64()
+        let roll = std.f64.smoothstep(345.0, 825.0, t)
+        let look = -std.f64.smoothstep(0.0, 92.0, t) + 2.0 * std.f64.smoothstep(145.0, 255.0, t) - std.f64.smoothstep(290.0, 385.0, t)
+        p[0] = ((1.0 - roll) * 1000.0).to_i32()
+        p[1] = (look * 1000.0).to_i32()
+        p[2] = p[1]
+        let pop = std.f64.smoothstep(270.0, 320.0, t) - std.f64.smoothstep(325.0, 405.0, t)
+        p[3] = if boot < 825 { 1000 + (265.0 * pop).to_i32() }
+               else { std.num.clamp((boot - 913).abs() * 12, 95, 1000) }
+        let wind = std.f64.smoothstep(265.0, 345.0, t)
+        p[4] = (44.0 * wind - 1070.0 * roll + 26.0 * std.f64.smoothstep(825.0, 955.0, t)).to_i32()
+        p[5] = ((std.f64.smoothstep(350.0, 470.0, t) - std.f64.smoothstep(660.0, 818.0, t)) * 1000.0).to_i32()
+        p[6] = -1
+        return 1u32
+    }
+    if left == 0 { 0u32 } else { 1u32 }
+}
+
+test "Dash docks, turns either way, reverses without jumping and comes to rest" {
+    let p = [0i32; 9]
+    assert shell_dash(0, 180, 0, 0, mut p) == 1 && p[0] == 1000
+    assert shell_dash(120, 180, 0, 0, mut p) == 1 && p[1] < -900
+    assert shell_dash(280, 180, 0, 0, mut p) == 1 && p[1] > 900
+    assert shell_dash(585, 180, 0, 0, mut p) == 1 && p[5] == 1000
+    assert shell_dash(1050, 180, 0, 0, mut p) == 0 && p[0] == 0
+    assert shell_dash(-1, 180, 1, 125, mut p) == 1 && p[4] == -750
+    assert shell_dash(-1, 180, -1, 0, mut p) == 1 && p[4] == 1250
+    assert shell_dash(-1, 180, 0, 20, mut p) == 1 && p[4] == 1190
+    assert shell_dash(-1, 180, 0, 1000, mut p) == 0 && p[4] == 0 && p[5] == 0
+    let short = [0i32; 8]
+    assert shell_dash(-1, 0, 0, 0, mut short) == 0
+}

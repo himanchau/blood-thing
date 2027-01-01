@@ -1,0 +1,121 @@
+namespace blood_thing
+
+// Each app keeps its own cursor. The host resolves a selection against the
+// same catalog that was on screen when the input arrived.
+pub struct Input {
+    pub action: str
+    pub delta: i64
+    pub count: i64
+    pub index: i64
+    pub detail: bool
+    pub adjustable: bool
+    pub level: i64
+    pub step: i64
+    pub command: bool
+    pub transport: bool
+    pub on: bool
+}
+
+pub struct Output {
+    pub index: i64
+    pub detail: bool
+    pub level: i64
+    pub effect: str
+    pub on: bool
+}
+
+pub fn reduce(e: Input) -> Output {
+    let count = std.num.clamp(e.count, 1, 1024)
+    let delta = std.num.clamp(e.delta, -100, 100)
+    let result = Output {
+        index: std.num.clamp(e.index, 0, count - 1)
+        detail: e.detail
+        level: std.num.clamp(e.level, 0, 100)
+        effect: ""
+        on: e.on
+    }
+    if e.count < 1 { return result }
+    match e.action {
+        "turn" | "hold_turn" => {
+            if e.adjustable && (e.transport || e.detail || e.action == "hold_turn") {
+                result.level = std.num.clamp(result.level + delta * std.num.clamp(e.step, 1, 100), 0, 100)
+                if result.level != e.level {
+                    result.effect = "level"
+                    if !e.transport { result.on = result.level > 0 }
+                }
+            } else {
+                result.index = ((result.index + delta) % count + count) % count
+                result.detail = false
+            }
+        },
+        "press" => {
+            if e.transport { result.effect = "toggle" }
+            else if e.command { result.effect = "activate" }
+            else { result.detail = !result.detail }
+        },
+        "hold" => {
+            if e.adjustable { result.effect = "toggle" }
+            else { result.detail = !result.detail }
+        },
+        "previous" | "next" => {
+            if e.transport { result.effect = e.action.clone() }
+        },
+        "back" => { result.detail = false },
+        _ => {},
+    }
+    if result.effect == "toggle" { result.on = !e.on }
+    result
+}
+
+priv fn sample() -> Input {
+    Input { action: "turn", delta: -1, count: 4, index: 0, detail: false, adjustable: false, level: 60, step: 5, command: true, transport: false, on: false }
+}
+
+test "turn wraps without activating a session" {
+    let result = reduce(sample())
+    assert result.index == 3
+    assert result.effect == ""
+}
+
+test "press activates and hold previews" {
+    let e = sample()
+    e.action = "press"
+    assert reduce(e).effect == "activate"
+    e.action = "hold"
+    assert reduce(e).detail
+    e.count = 0
+    e.action = "press"
+    assert reduce(e).effect == ""
+}
+
+test "held adjustment clamps without switching channels" {
+    let e = sample()
+    e.adjustable = true
+    e.action = "hold_turn"
+    e.delta = 15
+    let out = reduce(e)
+    assert out.index == 0
+    assert out.level == 100
+    assert out.effect == "level"
+    e.action = "back"
+    e.detail = true
+    assert !reduce(e).detail
+}
+
+test "transport controls keep playback separate from volume" {
+    let e = sample()
+    e.transport = true
+    e.adjustable = true
+    e.on = true
+    e.delta = -100
+    let quiet = reduce(e)
+    assert quiet.level == 0
+    assert quiet.on
+    assert quiet.index == 0
+    e.action = "press"
+    assert !reduce(e).on
+    e.action = "next"
+    assert reduce(e).effect == "next"
+    e.transport = false
+    assert reduce(e).effect == ""
+}

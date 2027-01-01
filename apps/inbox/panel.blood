@@ -1,0 +1,118 @@
+namespace blood_thing
+
+@derive(Copy)
+priv enum PanelMsg { Prev, Next, Press, Pick(u64) }
+
+priv struct Panel {
+    priv card: Card = Card {}
+    priv selected: u64 = 0
+    priv send: bool = false
+}
+
+priv fn draw_panel(s: Panel, mut v: ui.View<PanelMsg>) {
+    let red = ui.Color.srgb(255, 56, 61, 1.0)
+    let ink = ui.Color.srgb(11, 12, 14, 1.0)
+    let paper = ui.Color.srgb(248, 247, 245, 1.0)
+    let root = v.style(ui.Style { bg: .Some(ink), pad: ui.Insets.all(28.0) })
+    let meta = v.style(ui.Style { font: ui.Font.sized(16.0, ui.FACE_MONO), color: .Some(red) })
+    let sub = v.style(ui.Style { font: ui.Font.sized(16.0, ui.FACE_MONO), color: .Some(paper) })
+    let title = v.style(ui.Style { font: ui.Font.sized(if s.card.prompt.len() > 54 { 22.0 } else { 28.0 }, ui.FACE_SEMIBOLD), color: .Some(paper) })
+    v.key(.Left, ui.Mods {}, .Prev)
+    v.key(.Up, ui.Mods {}, .Prev)
+    v.key(.Right, ui.Mods {}, .Next)
+    v.key(.Down, ui.Mods {}, .Next)
+    v.key(.Enter, ui.Mods {}, .Press)
+    v.col("root", ui.Box { h: .Fill, gap: 10.0, style: root }) { mut v =>
+        v.row("head", ui.Box { align: .Center }) { mut v =>
+            v.text("brand", "DASH  /  INBOX", meta)
+            v.space()
+            v.text("pending", "${s.card.count} WAITING", sub)
+        }
+        if s.card.id.is_empty() {
+            v.space()
+            v.text("status", if s.card.status == "offline" { "Waiting for the local host…" } else { "All caught up." }, title)
+            v.text("subtitle", "Questions from your agents will appear here.", sub)
+            v.space()
+        } else {
+            v.text("source", s.card.source, sub)
+            v.text_box("question", s.card.prompt, .Fill, .Fixed(98.0), title)
+            for i in 0..s.card.choices.len() {
+                let active = i == s.selected
+                let button = v.style(ui.Style {
+                    font: ui.Font.sized(if s.card.choices[i].len() > 30 { 16.0 } else { 19.0 }, ui.FACE_SEMIBOLD), radius: 8.0,
+                    bg: .Some(if active { red } else { ui.Color.srgb(34, 35, 39, 1.0) }),
+                    color: .Some(if active { ink } else { paper })
+                })
+                v.button_box("choice-$i", s.card.choices[i], .Fill, .Fixed(43.0), button, .Pick(i))
+            }
+            v.space()
+            v.row("controls", ui.Box { align: .Center }) { mut v =>
+                v.text("help", "← →  Choose", sub)
+                v.space()
+                v.button_box("send", if s.card.choices.len() == 1 { "Dismiss ↵" } else { "Send ↵" }, .Fixed(130.0), .Fixed(32.0), meta, .Press)
+            }
+        }
+    }
+}
+
+priv fn sync_panel(mut s: Panel, e: DialRequest) needs { http.Client } {
+    let card = post_local<DialRequest, Card>("/inbox", "display", e) ?? Card { status: "offline" }
+    if card.id != s.card.id {
+        s.selected = 0
+    }
+    s.card = move card
+}
+
+priv fn on_panel(mut s: Panel, move msg: PanelMsg, move cmds: ui.Cmds<PanelMsg>) -> ui.Cmds<PanelMsg> {
+    let n = s.card.choices.len()
+    if n > 0 && !s.send {
+        match msg {
+            .Prev => s.selected = (s.selected + n - 1) % n
+            .Next => s.selected = (s.selected + 1) % n
+            .Pick(i) => { if i < n { s.selected = i } }
+            .Press => s.send = true
+        }
+    }
+    move cmds
+}
+
+pub fn run_panel() -> u8 needs { ui.WindowHost, http.Client, std.sys.Clock } {
+    let sh = ui.Window.open(800.0, 480.0, "Dash · Inbox", .Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() { return 2 }
+    defer sh.close()
+    let scene = ui.Scene.new<PanelMsg>(800.0, 480.0)
+    let state = Panel {}
+    sync_panel(mut state, DialRequest {})
+    let events = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let timer = std.time.Timer.start()
+    let guard = std.time.Timer.start()
+    loop {
+        let kind = scene.step_host_with(state, mut sh, draw_panel)
+        if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 32)
+        if !sh.poll_inputs_with(40, mut into, mut scene, mut state, ui.OutlineText {}, draw_panel, on_panel) { break }
+        let submit = state.send && guard.elapsed_ns() >= 400000000
+        state.send = false
+        if !submit && timer.elapsed_ns() < 500000000 { continue }
+        let old = state.card.id.clone()
+        let count = state.card.count
+        let status = state.card.status.clone()
+        let event = if submit { DialRequest { action: "answer", id: old.clone(), index: state.selected } } else { DialRequest {} }
+        sync_panel(mut state, event)
+        if old != state.card.id { guard = std.time.Timer.start() }
+        if old != state.card.id || count != state.card.count || status != state.card.status { scene.invalidate() }
+        timer = std.time.Timer.start()
+    }
+    0
+}
+
+test "native 800 x 480 inbox routes dial keys and requires confirmation" {
+    let s = Panel { card: Card { id: "q", prompt: "Choose a target", source: "Claude Code", choices: ["One", "Two", "Three", "Four"], count: 1 } }
+    let scene = ui.Scene.new<PanelMsg>(800.0, 480.0)
+    let sh = ui.FakeShell {}
+    let _ = scene.step_with(s, mut sh, ui.OutlineText {}, draw_panel)
+    scene.input_with(mut s, .Key { key: .Left }, draw_panel, on_panel)
+    assert s.selected == 3 && !s.send
+    scene.input_with(mut s, .Key { key: .Enter }, draw_panel, on_panel)
+    assert s.send && s.selected == 3
+}

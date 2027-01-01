@@ -1,0 +1,129 @@
+namespace relay
+
+@derive(Copy)
+priv enum Msg { Tick }
+
+@derive(Copy)
+priv struct Model {
+    priv seconds: f64
+    priv index: u32
+}
+
+priv struct State {
+    priv model: Model
+    priv surface: ui.web.Surface<Msg>
+}
+
+priv fn bar(i: u64, t: f64, index: u32) -> ui.Rect {
+    let x = i.to_f64() / 89.0
+    let envelope = 0.16 + 0.84 * ((x * 9.4 + index.to_f64() + t * 0.6).sin() * (x * 3.9 - t * 0.5).cos()).abs()
+    let height = 4.0 + (80.0 * envelope * (0.55 + 0.45 * (14.0 * x + t * 2.0 + i.to_f64() * 53.0).sin())).floor()
+    ui.Rect { x: i.to_f32() * 8.0, y: ((95.0 - height) / 2.0).floor().to_f32(), w: 5.0, h: height.to_f32() }
+}
+
+priv fn draw(s: Model, mut v: ui.View<Msg>) {
+    let red = ui.Color.srgb(255, 56, 61, 1.0)
+    v.row("wave", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        for i in 0..90u64 {
+            let _ = v.paint_rect(ui.PaintRect { at: bar(i, s.seconds, s.index), fill: red })
+        }
+    }
+}
+
+priv fn on(mut _s: Model, move _msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    move cmds
+}
+
+// Keep the u64 handle in linear memory for engines without JS BigInt integration.
+@export("wave_open")
+pub fn wave_open(mut handle: [u64]) {
+    handle[0] = std.hot.box_new<State>(State {
+        model: Model { seconds: 0.0, index: 0 }
+        surface: ui.web.Surface.open_with_capacity<Msg>(128, 720.0, 94.0, false)
+    })
+}
+
+priv fn render(mut s: State, seconds: f64, index: u32) {
+    s.model.seconds = seconds
+    s.model.index = index
+    s.surface.win.invalidate()
+    let _ = s.surface.step_with(mut s.model, (seconds * 1000000000.0).to_u64(), 0, 0, 0, 0, draw, on)
+}
+
+@export("wave_step")
+pub fn wave_step(handle: [u64], seconds: f64, index: u32, mut out: [ui.engine.QuadInst]) -> u32 {
+    let id = handle[0]
+    let .Some(s) = std.hot.try_box_take<State>(id) else { return 0u32 }
+    defer { std.hot.box_put<State>(id, move s) }
+    render(mut s, seconds, index)
+    let len = out.len()
+    s.surface.copy_quads(mut out[0u64..len])
+}
+
+// Encode two counterclockwise triangles per solid rectangle after the Y flip.
+// Consume the retained frame directly, with no intermediate QuadInst copy.
+@export("wave_gpu_step")
+pub fn wave_gpu_step(handle: [u64], seconds: f64, index: u32, mut out: [u16]) -> u32 {
+    if out.len() < 1080 { return 0u32 }
+    let id = handle[0]
+    let .Some(s) = std.hot.try_box_take<State>(id) else { return 0u32 }
+    defer { std.hot.box_put<State>(id, move s) }
+    render(mut s, seconds, index)
+    let quads = s.surface.shell.core.fb.quads.view_of()
+    if quads.len() != 90 { return 0u32 }
+    for i in 0..90u64 {
+        let r = quads[i].rect
+        let x = std.simd.f32x4.lane(r, 0).to_u16()
+        let y = std.simd.f32x4.lane(r, 1).to_u16()
+        let right = x + std.simd.f32x4.lane(r, 2).to_u16()
+        let bottom = y + std.simd.f32x4.lane(r, 3).to_u16()
+        let j = i * 12
+        out[j] = x
+        out[j + 1] = y
+        out[j + 2] = x
+        out[j + 3] = bottom
+        out[j + 4] = right
+        out[j + 5] = bottom
+        out[j + 6] = x
+        out[j + 7] = y
+        out[j + 8] = right
+        out[j + 9] = bottom
+        out[j + 10] = right
+        out[j + 11] = y
+    }
+    540u32
+}
+
+priv fn shader(source: str, mut out: [u8]) -> u32 {
+    let bytes: [u8] = source
+    if bytes.len() > out.len() { return 0u32 }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_u32()
+}
+
+@export("wave_vertex_shader")
+pub fn wave_vertex_shader(mut out: [u8]) -> u32 {
+    shader("attribute vec3 position;\nvarying mediump float intensity;\nvoid main() {\n  bool ribbon = position.z > 0.0;\n  intensity = ribbon ? position.z / 65535.0 : 1.0;\n  vec2 pixel = ribbon ? position.xy / 64.0 : position.xy;\n  vec2 clip = pixel * vec2(1.0 / 360.0, -1.0 / 47.0) + vec2(-1.0, 1.0);\n  gl_Position = vec4(clip, 0.0, 1.0);\n}", mut out)
+}
+
+@export("wave_fragment_shader")
+pub fn wave_fragment_shader(mut out: [u8]) -> u32 {
+    shader("precision mediump float;\nuniform vec3 accent;\nvarying mediump float intensity;\nvoid main() {\n  gl_FragColor = vec4(accent * intensity, 1.0);\n}", mut out)
+}
+
+@export("wave_close")
+pub fn wave_close(handle: [u64]) -> bool {
+    std.hot.try_box_drop<State>(handle[0])
+}
+
+test "wave bars are centered within the 720 by 94 surface" {
+    let first = bar(0, 0.0, 0)
+    assert first.x == 0.0 && first.y == 42.0 && first.h == 11.0
+    for i in 0..90u64 {
+        let mark = bar(i, 1.75, 4)
+        assert mark.x == i.to_f32() * 8.0 && mark.w == 5.0
+        assert mark.h >= 4.0 && mark.h <= 84.0
+        let extent = 2.0 * mark.y + mark.h
+        assert extent == 94.0 || extent == 95.0
+    }
+}

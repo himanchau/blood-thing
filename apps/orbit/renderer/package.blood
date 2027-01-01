@@ -1,0 +1,1 @@
+Package { name: "orbit_game", deps: [Dep { name: "arcade" }] }

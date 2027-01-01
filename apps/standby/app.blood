@@ -1,0 +1,7 @@
+namespace blood_thing
+
+pub fn app_standby() -> App {
+    App { menu: Preset { id: "companion", name: "Stand-by", view: true }, visual: "presence", channels: [
+        Channel { id: "clock", title: "Standing by", label: "Stand-by", subtitle: "Local clock" }
+    ] }
+}

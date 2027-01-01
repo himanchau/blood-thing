@@ -1,0 +1,242 @@
+namespace blood_thing
+
+@derive(std.Json)
+priv struct Boot {
+    priv apps: Vec<Preset>
+    priv keys: Map<str, str>
+    priv first: str
+    priv accent: str
+    priv native: bool = true
+    priv preview: bool = true
+}
+
+priv struct Deck {
+    priv apps: Vec<App>
+    priv bookmarks: Vec<Channel> = []
+    priv inbox: Inbox = Inbox {}
+    priv saved: u64 = 0
+    priv terminal_refresh: i64 = 0
+}
+
+priv fn menu(settings: Settings, apps: Vec<App>) -> Boot {
+    let entries: Vec<Preset> = []
+    for id in settings.presets {
+        for app in apps {
+            if app.menu.id == id && !settings.disabled.contains(id) {
+                let key = app.menu.clone()
+                key.preset = entries.len() + 1
+                entries.push(move key)
+            }
+        }
+    }
+    for app in apps {
+        if !settings.disabled.contains(app.menu.id) && !settings.presets.contains(app.menu.id) {
+            entries.push(app.menu.clone())
+        }
+    }
+    Boot { apps: move entries, keys: settings.keys.clone(), first: settings.presets[0].clone(), accent: settings.accent.clone() }
+}
+
+priv fn update(mut deck: Deck, e: Gesture, settings: Settings, local: bool) -> http.Response needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } {
+    if settings.disabled.contains(e.app) { return http.Response.status(404) }
+    for app in mut deck.apps {
+        if app.menu.id != e.app { continue }
+        if local && (e.action == "read" || (e.action == "press" && e.app == "relay")) {
+            if e.app == "spotify" && e.opening && e.action == "read" {
+                app.channels[0].dial = "seek"
+            }
+            if e.app == "relay" {
+                let now = std.time.wall_ns()
+                let agent = app.channels[app.index].id.starts_with("agent:")
+                let cached = agent && (e.action == "press" || now < deck.terminal_refresh)
+                if !refresh_relay(mut app, cached) { return http.Response.status(503) }
+                if !cached { deck.terminal_refresh = now + 15_000_000_000 }
+            } else if !refresh_local(mut app, e.opening) { return http.Response.status(503) }
+        }
+        let note = ""
+        if e.action == "save" && e.live == app.live && e.selected == app.channels[app.index].id && e.app != "companion" {
+            deck.saved += 1
+            let item = app.channels[app.index]
+            let recent: Vec<Channel> = [Channel {
+                id: "moment-${deck.saved}", title: item.title.clone(), label: app.menu.name.clone(),
+                subtitle: item.subtitle.clone(), description: "Saved moment ${deck.saved}",
+            }]
+            for entry in deck.bookmarks {
+                if recent.len() == 48 { break }
+                recent.push(entry.clone())
+            }
+            deck.bookmarks = move recent
+            note = "Saved to Stand-by"
+        } else {
+            if e.app == "companion" && app.channels.len() > 0 {
+                let list: Vec<Channel> = [app.channels[0].clone()]
+                for entry in deck.bookmarks { list.push(entry.clone()) }
+                app.channels = move list
+            }
+            note = dispatch(mut app, e, settings)
+        }
+        return http.Response.json(200, show_screen(app, settings, note))
+    }
+    http.Response.status(404)
+}
+
+priv fn asset(path: str, kind: str) -> http.Response needs { std.sys.Fs } {
+    let data = std.sys.Fs.read(path) ?? return http.Response.status(404)
+    http.Response.bytes(200, move data).with_content_type(kind)
+}
+
+priv layer Host(move address: str, move settings: Settings, move boot: str, local: bool): http.App needs { std.sys.Random, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let state: std.sync.Shared<std.sync.Mutex<Deck>> = std.sync.Shared.new_mutex<Deck>(Deck { apps: catalog() })
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 1)?
+        b.add(.Get, "/device", 2)?
+        b.add(.Get, "/style.css", 3)?
+        b.add(.Get, "/ui.js", 4)?
+        b.add(.Get, "/icons.js", 10)?
+        b.add(.Get, "/renderer/wave.wasm", 12)?
+        b.add(.Get, "/views/companion.js", 5)?
+        b.add(.Get, "/boot", 6)?
+        b.add(.Post, "/input", 7)?
+        b.add(.Post, "/agent", 8)?
+        b.add(.Post, "/inbox", 9)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if (req.header("host") ?? "") != address { return http.Response.status(403) }
+        if http.unmatched_response(req) is .Some(r) { return r }
+        let reply = match req.route_id() {
+            1 | 2 => asset("web/index.html", "text/html; charset=utf-8"),
+            3 => asset("web/style.css", "text/css; charset=utf-8"),
+            12 => asset("renderer/wave.wasm", "application/wasm"),
+            10 => asset("web/icons.js", "text/javascript; charset=utf-8"),
+            4 => asset("web/ui.js", "text/javascript; charset=utf-8"),
+            5 => asset("apps/standby/view.js", "text/javascript; charset=utf-8"),
+            6 => http.Response.ok(boot.clone()).with_content_type("application/json"),
+            7 => {
+                if (req.header("origin") ?? "") != "http://$address" ||
+                   (req.header("x-blood-thing") ?? "") != "dial" ||
+                   (req.header("content-type") ?? "") != "application/json" { return http.Response.status(403) }
+                let e = std.json.decode_bytes<Gesture>(req.body_bytes()) ?? return http.Response.status(400)
+                std.sync.Shared.with_mutex(state, { mut deck => update(mut deck, e, settings, local) })
+            },
+            8 | 9 => {
+                if settings.disabled.contains("inbox") { return http.Response.status(404) }
+                let role = req.header("x-blood-thing") ?? ""
+                let origin = req.header("origin") ?? ""
+                if (req.header("content-type") ?? "") != "application/json" { return http.Response.status(403) }
+                let now = std.time.wall_ns() / 1000000000
+                if req.route_id() == 8 {
+                    if !local || role != "mcp" || !origin.is_empty() { return http.Response.status(403) }
+                    let event = std.json.decode_bytes<AgentRequest>(req.body_bytes()) ?? return http.Response.status(400)
+                    let a = std.rand.below(9223372036854775807) ?? return http.Response.status(503)
+                    let b = std.rand.below(9223372036854775807) ?? return http.Response.status(503)
+                    let receipt = std.sync.Shared.with_mutex(state, { mut deck => agent_event(mut deck.inbox, event, now, "$a-$b") })
+                    http.Response.json(200, receipt)
+                } else {
+                    let native = local && role == "display" && origin.is_empty()
+                    if !native && (role != "dial" || origin != "http://$address") { return http.Response.status(403) }
+                    let e = std.json.decode_bytes<DialRequest>(req.body_bytes()) ?? return http.Response.status(400)
+                    let card = std.sync.Shared.with_mutex(state, { mut deck =>
+                        if !local && e.action == "demo" && screen_event(mut deck.inbox, DialRequest {}, now).count == 0 {
+                            let sample = AgentRequest { action: "ask", source: "Claude Code", prompt: "Where should I run the next round of tests?", choices: ["Simulator", "Car Thing", "Both"] }
+                            let _ = agent_event(mut deck.inbox, sample, now, "demo-${std.time.wall_ns()}")
+                        }
+                        screen_event(mut deck.inbox, e, now)
+                    })
+                    if !native && e.action != "count" { card.html = inbox_html(card, !local) }
+                    http.Response.json(200, card)
+                }
+            },
+            _ => http.Response.status(404),
+        }
+        reply.with_header("Cache-Control", "no-store")
+            .with_header("X-Content-Type-Options", "nosniff")
+            .with_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https://i.scdn.co/image/; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 2 && args[0] == "new-app" { return scaffold(args[1])? }
+        if args.len() > 0 && (args[0] == "mcp" || args[0] == "display") {
+            provide { tls.Disabled, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+                if args[0] == "mcp" { return run_mcp(args.get(1) ?? "Agent") }
+                provide { ui.WindowHost } { return run_panel() }
+            }
+        }
+        if args.len() == 2 && args[0] == "catalog" && args[1] == "--raw" {
+            std.sys.Stdio.write_out(std.json.encode(catalog()))?
+            return 0
+        }
+        if args.len() == 1 && args[0] == "catalog" {
+            let cfg = std.json.decode<Settings>(std.sys.Fs.read_text(std.sys.Env.var("BLOOD_THING_CONFIG") ?? "blood-thing.json")?)?
+            let apps = catalog()
+            if !valid(cfg, apps) { return 2 }
+            // SDK manifests contain public catalog entries only. Never resolve live adapters here.
+            std.sys.Stdio.write_out(std.json.encode(apps))?
+            return 0
+        }
+        let ip = args.get(0) ?? "127.0.0.1"
+        let port = std.num.parse_u64(args.get(1) ?? "8174") ?? 0
+        let .Some(.V4 { addr }) = http.parse_ip(ip) else { return 2 }
+        if addr == 0 || port < 1024 || port > 65535 { return 2 }
+        let settings = std.json.decode<Settings>(std.sys.Fs.read_text(std.sys.Env.var("BLOOD_THING_CONFIG") ?? "blood-thing.json")?)?
+        if !valid(settings, catalog()) { std.sys.Stdio.eprintln("Invalid Dash configuration"); return 2 }
+        let boot = menu(settings, catalog())
+        boot.preview = args.len() != 0
+        let address = "$ip:$port"
+        std.sys.Stdio.eprintln("Dash · http://$address")
+        provide { Host(address, settings, std.json.encode(boot), addr == http.LOOPBACK && args.len() == 0) } {
+            http.serve_with(port.to_u16(), http.ServeOptions { addr, config: http.Config { max_body: 2048, idle_ms: 15000 }, max_conns: 64 }, { _ => .Continue })?
+        }
+        0
+    }
+}
+
+priv fn valid(settings: Settings, apps: Vec<App>) -> bool {
+    if settings.presets.len() != 4 || settings.drag_pixels < 3 || settings.drag_pixels > 100 ||
+        settings.hold_ms < 200 || settings.hold_ms > 2000 || settings.idle_seconds > 86400 ||
+        settings.refresh_ms < 1000 || settings.refresh_ms > 60000 ||
+        !settings.accent.starts_with("#") || settings.accent.len() != 7 { return false }
+    for i in 1..7 {
+        if !std.text.is_ascii_hexdigit(settings.accent.byte(i)) { return false }
+    }
+    let ids: Vec<str> = []
+    for app in apps {
+        if app.channels.is_empty() || app.channels.len() > 1024 || app.index >= app.channels.len() ||
+            ids.contains(app.menu.id) { return false }
+        ids.push(app.menu.id.clone())
+        let rows: Vec<str> = []
+        for row in app.channels {
+            if row.id.is_empty() || rows.contains(row.id) { return false }
+            rows.push(row.id.clone())
+        }
+    }
+    let used: Vec<str> = []
+    for key in settings.presets {
+        if !ids.contains(key) || used.contains(key) || settings.disabled.contains(key) { return false }
+        used.push(key.clone())
+    }
+    true
+}
+
+test "native host selects channels and rejects stale commands" {
+    provide { std.sys.Host } {
+        let settings = std.json.decode<Settings>(std.sys.Fs.read_text(std.sys.Env.var("BLOOD_THING_CONFIG") ?? "blood-thing.json")?)?
+        let apps = catalog()
+        assert valid(settings, apps)
+        let relay = App { menu: Preset { id: "relay", name: "Agents" }, index: 1, channels: [
+            Channel { id: "codex", label: "Codex", title: "Session A" },
+            Channel { id: "claude", label: "Claude Code", title: "Session B" },
+        ] }
+        let event = Gesture { app: "relay", action: "turn", delta: -1, selected: "claude" }
+        assert dispatch(mut relay, event, settings) == ""
+        assert relay.index == 0
+        assert dispatch(mut relay, event, settings).contains("changed")
+        let screen = show_screen(relay, settings, "")
+        assert screen.next == "Claude Code"
+        assert screen.heading.contains("Codex")
+    }
+}

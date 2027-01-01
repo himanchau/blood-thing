@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=800, initial-scale=1, user-scalable=no"
+  />
+  <title>Dash</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0b0c0e;
+      color: #f8f7f5;
+      font: 20px monospace;
+    }
+    main {
+      padding: 36px 42px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid #343539;
+      padding-bottom: 22px;
+      letter-spacing: 2px;
+    }
+    b {
+      color: #ff383d;
+    }
+    h1 {
+      font: bold 50px sans-serif;
+      margin: 98px 0 15px;
+      letter-spacing: -2px;
+    }
+    p {
+      color: #b9babe;
+    }
+  </style>
+  <main>
+    <header><b>DASH</b><span>USB / STANDBY</span></header>
+    <h1>Waiting for your Mac</h1>
+    <p>Open Start.command to connect the inbox.</p>
+  </main>
+  <script>
+    ;(function connect() {
+      var probe = new Image()
+      probe.onload = function () {
+        location.replace('http://127.0.0.1:8177/')
+      }
+      probe.onerror = function () {
+        setTimeout(connect, 1000)
+      }
+      probe.src = 'http://127.0.0.1:8177/ready.svg'
+    })()
+  </script>
+</html>

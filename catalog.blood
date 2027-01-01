@@ -1,0 +1,51 @@
+namespace blood_thing
+
+@derive(std.Json)
+pub struct Settings {
+    pub presets: Vec<str>
+    pub accent: str
+    @std.Json(rename: "dragPixels") pub drag_pixels: u64
+    @std.Json(rename: "holdMs") pub hold_ms: u64
+    @std.Json(rename: "refreshMs") pub refresh_ms: u64
+    @std.Json(rename: "idleSeconds") pub idle_seconds: u64
+    pub steps: Map<str, i64>
+    pub disabled: Vec<str>
+    pub keys: Map<str, str>
+}
+
+@derive(std.Json)
+pub struct Channel {
+    pub id: str
+    pub title: str
+    pub label: str = ""
+    pub subtitle: str = ""
+    pub description: str = ""
+    pub status: str = ""
+    pub status_hint: bool = false
+    pub level: Option<i64> = .None
+    pub step: i64 = 1
+    pub on: bool = false
+    pub command: bool = false
+    pub transport: bool = false
+    pub artwork: str = ""
+    pub dial: str = ""
+    pub metrics: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Preset {
+    pub id: str
+    pub name: str
+    pub preset: u64 = 0
+    pub view: bool = false
+}
+
+@derive(std.Json)
+pub struct App {
+    pub menu: Preset
+    pub visual: str = "signal"
+    pub channels: Vec<Channel>
+    pub index: u64 = 0
+    pub detail: bool = false
+    pub live: bool = false
+}

@@ -1,0 +1,20 @@
+B	1	ff383d	520	90	16	9
+A	relay	Agents	0	0	1
+R	offline	Agent sessions	Waiting for the Mac	Connect the bridge to switch terminals	Enable Ghostty or register a Terminal session		-1	1	0	0			
+A	video	Video	1	0	1
+R	offline	Mac media keys	Waiting for Mac	Connect the Mac bridge to control playback			-1	1	0	0			
+A	mac	Switcher	0	0	1
+R	offline	Running apps	Waiting for Mac	Connect the bridge to switch apps	Enable Mac controls on the local Blood host		-1	2	0	0			
+A	spotify	Spotify	3	0	1
+R	offline	Spotify Desktop	Waiting for Spotify	Connect Spotify on your Mac	Enable the Spotify adapter on the Mac		-1	1	0	0			
+A	companion	Stand-by	4	0	1
+R	clock	Stand-by	Standing by	Local clock			-1	1	0	0			
+A	inbox	Inbox	6	0	1
+R	mcp		Agent inbox				-1	1	0	0			
+A	snake	Snake	1	0	1
+R	board	Car Thing	Snake	Press the dial on your device to play	Turn to steer · Press to pause		-1	1	0	0			
+A	orbit	Orbit	1	0	1
+R	arena	Car Thing	Orbit	Press the dial on your device to play	Press to switch lanes · Hold to pause		-1	1	0	0			
+A	bloom	Bloom	1	0	1
+R	vault	Car Thing	Bloom	Press the dial on your device to play	Turn to aim · Press to fire · Hold to pause		-1	1	0	0			
+END

@@ -1,0 +1,65 @@
+namespace blood_thing
+
+pub fn app_switcher() -> App {
+    App { menu: Preset { id: "mac", name: "Switcher" }, visual: "bars", channels: [
+        Channel { id: "offline", label: "Running apps", title: "Waiting for Mac", subtitle: "Connect the bridge to switch apps", description: "Enable Mac controls on the local Blood host" }
+    ] }
+}
+
+priv fn osa(script: str) -> Option<str> needs { std.sys.Process } {
+    run_program(["/usr/bin/osascript", "-e", script.clone()])
+}
+
+priv fn install_switcher(mut app: App, move rows: Vec<Channel>, opening: bool) {
+    let old = app.channels[app.index].id.clone()
+    app.index = 0
+    if !opening {
+        for i in 0..rows.len() {
+            if rows[i].id == old { app.index = i }
+        }
+    }
+    if opening || old != rows[app.index].id { app.detail = false }
+    app.channels = move rows
+    app.live = true
+}
+
+pub fn refresh_switcher(mut app: App, opening: bool) -> bool needs { std.sys.Process, std.sys.Env } {
+    if (std.sys.Env.var("BLOOD_THING_MAC") ?? "") != "1" { return true }
+    let raw = run_program(["/bin/sh", "scripts/mac.sh", "list"]) ?? return false
+    let rows = std.json.decode<Vec<Channel>>(raw) ?? return false
+    if rows.len() > 63 { return false }
+    // App switching is still available on fixed-volume audio devices.
+    let audio = osa("get {output volume, output muted} of (get volume settings)") ?? ""
+    let parts = audio.split(", ")
+    if parts.len() == 2 {
+        let volume = std.num.parse_i64(parts[0]) ?? -1
+        if volume >= 0 && volume <= 100 {
+            rows.push(Channel { id: "sound", title: "Volume", label: "System audio",
+                subtitle: "System output", level: .Some(volume), on: parts[1] == "false", step: 2 })
+        }
+    }
+    if rows.is_empty() { return false }
+    install_switcher(mut app, move rows, opening)
+    true
+}
+
+pub fn apply_switcher(item: Channel, output: Output) -> bool needs { std.sys.Process } {
+    if item.id != "sound" { return item.command && (run_program(["/bin/sh", "scripts/mac.sh", "focus", item.id.clone()]) ?? "") == "focused" }
+    if output.effect == "toggle" {
+        osa("set volume output muted (not (output muted of (get volume settings)))").is_some()
+    } else {
+        osa("set volume output volume ${output.level}").is_some()
+    }
+}
+
+test "Switcher follows selection by process identity and reopens on the frontmost app" {
+    let a = Channel { id: "10-1", title: "Editor", command: true }
+    let b = Channel { id: "12-2", title: "Editor", command: true }
+    let app = App { menu: Preset { id: "mac", name: "Switcher" }, channels: [a.clone()] }
+    install_switcher(mut app, [b.clone(), a.clone()], false)
+    assert app.index == 1 && app.live
+    install_switcher(mut app, [b.clone(), a.clone()], true)
+    assert app.index == 0
+    install_switcher(mut app, [a.clone()], false)
+    assert app.channels[app.index].id != b.id
+}

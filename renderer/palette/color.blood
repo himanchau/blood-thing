@@ -1,0 +1,12 @@
+namespace palette
+
+pub fn tint(base: i32, target: i32, amount: i32) -> i32 {
+    let result = 0
+    for c in 0..3u64 {
+        let shift = c.to_i32() * 8
+        let a = (base >> shift) & 255
+        let b = (target >> shift) & 255
+        result = result | ((a + (b - a) * amount / 255) << shift)
+    }
+    result
+}

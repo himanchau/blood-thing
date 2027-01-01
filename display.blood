@@ -1,0 +1,133 @@
+namespace blood_thing
+
+@derive(std.Json)
+pub struct Gesture {
+    pub app: str
+    pub action: str = "read"
+    pub delta: i64 = 0
+    pub selected: str = ""
+    pub opening: bool = false
+    pub live: bool = false
+}
+
+@derive(std.Json)
+pub struct Display {
+    pub app: str
+    pub live: bool
+    pub item: Channel
+    pub index: u64
+    pub count: u64
+    pub detail: bool
+    pub visual: str
+    pub note: str
+    pub previous: str
+    pub next: str
+    pub heading: str
+    pub metrics_html: str
+    pub icons: Vec<str> = []
+    pub config: Settings
+}
+
+priv fn heading(item: Channel, detail: bool) -> str {
+    web.render_html({ v =>
+        v.cls("div", "name") { v =>
+            v.span(id: "label") { v => v.text(item.label) }
+            v.span(id: "status") { v => v.text(item.status) }
+        }
+        v.tag("h1") { v => v.text(item.title) }
+        v.div(id: "subtitle") { v =>
+            v.text(if detail && !item.description.is_empty() { item.description } else { item.subtitle })
+        }
+    })
+}
+
+priv fn readings(item: Channel) -> str {
+    web.render_html({ v =>
+        if item.transport && !item.metrics.is_empty() {
+            for reading in item.metrics { v.tag("span") { v => v.text(reading) } }
+        } else if item.level is .Some(n) {
+            let state = if item.transport {
+                if item.on { "Playing" } else { "Paused" }
+            } else if item.on { "On" } else { "Off" }
+            v.tag("span") { v => v.text(state) }
+            v.tag("span") { v => v.text("$n%") }
+        } else {
+            for reading in item.metrics {
+                v.tag("span") { v => v.text(reading) }
+            }
+        }
+    })
+}
+
+priv fn neighbor(app: App, i: u64) -> str {
+    if app.menu.id == "relay" { app.channels[i].label.clone() }
+    else { app.channels[i].title.clone() }
+}
+
+pub fn show_screen(app: App, settings: Settings, note: str) -> Display {
+    let count = app.channels.len()
+    let i = app.index
+    let item = app.channels[i].clone()
+    let icons: Vec<str> = []
+    if app.menu.id == "mac" && app.live {
+        let start = i / 7 * 7
+        for j in start..std.num.min(start + 7, count) {
+            icons.push(app.channels[j].artwork.clone())
+        }
+        item.artwork = ""
+    }
+    Display {
+        icons: move icons,
+        app: app.menu.id.clone(), live: app.live, item: item.clone(),
+        index: i, count: count, detail: app.detail, visual: app.visual.clone(),
+        note: note.clone(), config: settings.clone(),
+        previous: neighbor(app, (i + count - 1) % count),
+        next: neighbor(app, (i + 1) % count),
+        heading: heading(item, app.detail), metrics_html: readings(item),
+    }
+}
+
+pub fn dispatch(mut app: App, event: Gesture, settings: Settings) -> str needs { std.sys.Process } {
+    let current = app.channels[app.index]
+    if event.action == "read" { return "" }
+    if event.selected != current.id || event.live != app.live { return "Channels changed · Try again" }
+    if app.menu.id == "video" { return video_input(app, event) }
+    if app.menu.id == "spotify" { return spotify_input(mut app, event) }
+    if app.menu.id == "mac" && app.live && current.command && event.action == "hold" {
+        for i in 0..app.channels.len() {
+            if app.channels[i].id == "sound" {
+                app.index = i
+                app.detail = true
+                return ""
+            }
+        }
+        return "Volume unavailable"
+    }
+    let output = reduce(Input {
+        action: event.action.clone(), delta: event.delta, count: app.channels.len().to_i64(),
+        index: app.index.to_i64(), detail: app.detail, adjustable: current.level.is_some(),
+        level: current.level ?? 0, step: settings.steps.get(app.menu.id) ?? current.step,
+        command: current.command, transport: current.transport, on: current.on,
+    })
+    app.index = output.index.to_u64()
+    app.detail = output.detail
+    if app.live && !output.effect.is_empty() {
+        if !apply_local(app, output) { return "Action unavailable · Check host permissions" }
+        if output.effect == "activate" { return "Sent to Mac" }
+        if output.effect == "next" || output.effect == "previous" { return "Track changed" }
+    }
+    match output.effect {
+        "toggle" | "level" => {
+            app.channels[app.index].level = .Some(output.level)
+            app.channels[app.index].on = output.on
+        },
+        "activate" => return "Connect the Mac bridge",
+        _ => {},
+    }
+    ""
+}
+
+test "renderer escapes dynamic text" {
+    let channel = Channel { id: "a", title: "<script>" }
+    assert heading(channel, false).contains("&lt;script&gt;")
+}

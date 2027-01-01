@@ -1,0 +1,100 @@
+namespace blood_thing
+
+pub fn app_spotify() -> App {
+    App { menu: Preset { id: "spotify", name: "Spotify" }, visual: "record", channels: [
+        Channel { id: "offline", label: "Spotify Desktop", title: "Waiting for Spotify",
+            subtitle: "Connect Spotify on your Mac", description: "Enable the Spotify adapter on the Mac" },
+    ] }
+}
+
+priv fn spotify_mode(mut row: Channel, mode: str) {
+    row.dial = mode.clone()
+    row.status_hint = true
+    row.status = match mode {
+        "volume" => "Turn for volume  ·  Hold for tracks",
+        "tracks" => "Turn to skip  ·  Hold to scrub",
+        _ => "Turn to scrub  ·  Hold for volume",
+    }
+}
+
+priv fn spotify_next(mode: str, action: str) -> str {
+    if action == "back" || mode == "tracks" { "seek" }
+    else if mode == "volume" { "tracks" } else { "volume" }
+}
+
+priv fn spotify_exchange(mut app: App, action: str, delta: i64) -> bool needs { std.sys.Process } {
+    let selected = app.channels[0].id.clone()
+    let cmd = std.sys.argv_command(["/usr/bin/osascript", "-l", "JavaScript", "apps/spotify/spotify.js", action.clone(), "$delta", selected.clone()])
+    cmd.stdout = std.sys.Stream.Capture
+    std.sys.timeout(mut cmd, 2_500_000_000)
+    let out = std.sys.Process.run(cmd) ?? return false
+    let row = std.json.decode<Channel>(out.stdout.trim()) ?? return false
+    if row.id.is_empty() || row.id.len() > 100 || row.title.len() > 240 || row.subtitle.len() > 240 { return false }
+    if action == "volume" && row.id == selected {
+        let n = row.level ?? return false
+        if n < 0 || n > 100 || app.channels[0].metrics.len() < 2 { return false }
+        app.channels[0].level = .Some(n)
+        app.channels[0].metrics[1] = "$n% vol"
+        return true
+    }
+    if row.transport {
+        let mode = app.channels[0].dial.clone()
+        let keep = mode == "tracks" || (mode == "volume" && row.id == selected)
+        spotify_mode(mut row, if keep { mode } else { "seek" })
+    }
+    app.detail = row.transport && row.dial != "seek"
+    app.channels[0] = move row
+    app.live = true
+    true
+}
+
+pub fn refresh_spotify(mut app: App) -> bool needs { std.sys.Env, std.sys.Process } {
+    if (std.sys.Env.var("BLOOD_THING_SPOTIFY") ?? "") != "1" { return true }
+    if !spotify_exchange(mut app, "read", 0) {
+        app = app_spotify()
+        return false
+    }
+    true
+}
+
+priv fn spotify_action(action: str, seek: bool, playing: bool, launch: bool) -> str {
+    if !playing { return if launch && action == "press" { "launch" } else { "" } }
+    match action {
+        "turn" | "hold_turn" => if seek { "seek" } else { "volume" },
+        "press" => "toggle",
+        "previous" => "previous",
+        "next" => "next",
+        _ => "",
+    }
+}
+
+pub fn spotify_input(mut app: App, event: Gesture) -> str needs { std.sys.Process } {
+    if !app.live { return "Connect Spotify on the Mac" }
+    let row = app.channels[0]
+    if row.transport && (event.action == "hold" || event.action == "back") {
+        let mode = spotify_next(row.dial, event.action)
+        app.detail = mode != "seek"
+        spotify_mode(mut app.channels[0], mode)
+        return ""
+    }
+    let action = if row.dial == "tracks" && event.action == "turn" {
+        if event.delta > 0 { "next" } else if event.delta < 0 { "previous" } else { "" }
+    } else { spotify_action(event.action, row.dial == "seek", row.transport, row.command) }
+    if action.is_empty() { return "" }
+    if !spotify_exchange(mut app, action, std.num.clamp(event.delta, -100, 100)) {
+        return "Check Spotify and Mac Automation access"
+    }
+    ""
+}
+
+test "Spotify controls remain inert offline and hold does not pause" {
+    assert spotify_next("seek", "hold") == "volume"
+    assert spotify_next("volume", "hold") == "tracks"
+    assert spotify_next("tracks", "hold") == "seek"
+    assert spotify_next("volume", "back") == "seek"
+    assert spotify_action("press", false, false, false) == ""
+    assert spotify_action("press", false, false, true) == "launch"
+    assert spotify_action("hold", false, true, false) == ""
+    assert spotify_action("turn", true, true, false) == "seek"
+    assert spotify_action("turn", false, true, false) == "volume"
+}

@@ -1,0 +1,180 @@
+namespace blood_thing
+
+@derive(std.Json)
+pub struct AgentRequest {
+    pub action: str
+    pub source: str
+    pub prompt: str = ""
+    pub choices: Vec<str> = []
+    pub id: str = ""
+}
+
+@derive(std.Json)
+pub struct Receipt {
+    pub status: str
+    pub id: str = ""
+    pub answer: str = ""
+}
+
+@derive(std.Json)
+pub struct DialRequest {
+    pub action: str = "read"
+    pub id: str = ""
+    pub index: u64 = 99
+}
+
+@derive(std.Json)
+pub struct Card {
+    pub id: str = ""
+    pub source: str = ""
+    pub prompt: str = ""
+    pub choices: Vec<str> = []
+    pub count: u64 = 0
+    pub html: str = ""
+    pub status: str = "ready"
+}
+
+pub struct Ticket {
+    pub request: AgentRequest
+    pub result: Receipt
+    pub deadline: i64
+}
+
+pub struct Inbox {
+    pub tickets: Vec<Ticket> = []
+}
+
+priv fn readable(value: str, limit: u64) -> bool {
+    if value.trim().is_empty() || value.len() > limit { return false }
+    for i in 0..value.len() {
+        if value.byte(i) < 32 || value.byte(i) == 127 { return false }
+    }
+    true
+}
+
+pub fn expire(mut box: Inbox, now: i64) {
+    box.tickets.retain({ t => t.deadline > now })
+}
+
+pub fn agent_event(mut box: Inbox, req: AgentRequest, now: i64, key: str) -> Receipt {
+    expire(mut box, now)
+    if req.action == "result" || req.action == "cancel" {
+        for t in mut box.tickets {
+            if t.result.id != req.id || t.request.source != req.source { continue }
+            if req.action == "cancel" && t.result.status == "pending" { t.result.status = "cancelled" }
+            return t.result.clone()
+        }
+        return Receipt { status: "unknown_or_expired" }
+    }
+    if !readable(req.source, 32) || !readable(req.prompt, 100) ||
+        (req.action != "show" && req.action != "ask") ||
+        (req.action == "ask" && (req.choices.len() < 2 || req.choices.len() > 4)) ||
+        (req.action == "show" && !req.choices.is_empty()) {
+        return Receipt { status: "invalid_request" }
+    }
+    let card = req.clone()
+    if req.action == "show" { card.choices.push("Dismiss") }
+    let seen: Vec<str> = []
+    for label in card.choices {
+        if !readable(label, 36) || seen.contains(label.trim()) { return Receipt { status: "invalid_choices" } }
+        seen.push(label.trim().clone())
+    }
+    let pending: u64 = 0
+    for t in box.tickets {
+        if t.result.status == "pending" { pending += 1 }
+    }
+    if pending >= 12 || box.tickets.len() >= 128 { return Receipt { status: "busy" } }
+    let result = Receipt { status: "pending", id: key.clone() }
+    box.tickets.push(Ticket { request: move card, result: result.clone(), deadline: now + 900 })
+    move result
+}
+
+pub fn screen_event(mut box: Inbox, e: DialRequest, now: i64) -> Card {
+    expire(mut box, now)
+    let out = Card {}
+    let respond = e.action == "answer"
+    for t in mut box.tickets {
+        if t.result.status != "pending" { continue }
+        if respond {
+            respond = false
+            if t.result.id == e.id && e.index < t.request.choices.len() {
+                if t.request.action == "show" { t.result.status = "dismissed" }
+                else {
+                    t.result.status = "answered"
+                    t.result.answer = t.request.choices[e.index].clone()
+                }
+                t.deadline = now + 900
+                out.status = t.result.status.clone()
+                continue
+            }
+            out.status = "stale"
+        }
+        if out.count == 0 && e.action != "count" {
+            out.id = t.result.id.clone()
+            out.source = t.request.source.clone()
+            out.prompt = t.request.prompt.clone()
+            out.choices = t.request.choices.clone()
+        }
+        out.count += 1
+    }
+    if respond { out.status = "stale" }
+    move out
+}
+
+pub fn inbox_html(card: Card, preview: bool) -> str {
+    web.render_html({ v =>
+        v.cls("div", "inbox-top") { v =>
+            v.tag("strong") { v => v.text(if preview { "INBOX  /  DEMO" } else { "INBOX  /  MCP" }) }
+            v.tag("span") { v => v.text(if card.count == 0 { "STANDBY" } else { "${card.count} WAITING" }) }
+        }
+        if card.count == 0 {
+            v.cls("div", "standby") { v =>
+                v.tag("h2") { v => v.text("All caught up.") }
+                v.tag("p") { v => v.text(if preview { "Press the dial for a sample question." } else { "Questions from your agents will appear here." }) }
+            }
+        } else {
+            v.cls("div", "sender") { v => v.text(card.source) }
+            v.tag("h2") { v => v.text(card.prompt) }
+            v.cls("div", "choices") { v =>
+                for label in card.choices {
+                    v.tag("button") { v => v.text(label) }
+                }
+            }
+        }
+    })
+}
+
+test "questions are FIFO, scoped to a ticket, escaped and answered once" {
+    let box = Inbox {}
+    let a = AgentRequest { action: "ask", source: "Codex", prompt: "<script>test</script>", choices: ["A", "B"] }
+    let b = AgentRequest { action: "show", source: "Claude Code", prompt: "Build ready" }
+    assert agent_event(mut box, a, 1, "1").status == "pending"
+    assert agent_event(mut box, b, 1, "2").status == "pending"
+    let card = screen_event(mut box, DialRequest {}, 2)
+    assert card.count == 2 && card.id == "1"
+    assert !inbox_html(card, false).contains("<script>")
+    let wrong = DialRequest { action: "answer", id: "2", index: 0 }
+    assert screen_event(mut box, wrong, 3).status == "stale"
+    let pick = DialRequest { action: "answer", id: "1", index: 1 }
+    assert screen_event(mut box, pick, 4).id == "2"
+    assert screen_event(mut box, pick, 5).status == "stale"
+    let query = AgentRequest { action: "result", source: "Codex", id: "1" }
+    assert agent_event(mut box, query, 6, "").answer == "B"
+    query.source = "Claude Code"
+    assert agent_event(mut box, query, 6, "").status == "unknown_or_expired"
+    assert screen_event(mut box, wrong, 6).status == "dismissed"
+    assert screen_event(mut box, DialRequest {}, 7).count == 0
+}
+
+test "invalid, cancelled and expired requests never become answers" {
+    let box = Inbox {}
+    let a = AgentRequest { action: "ask", source: "Codex", prompt: "Pick", choices: ["A", " A "] }
+    assert agent_event(mut box, a, 1, "1").status == "invalid_choices"
+    a.choices = ["A", "B"]
+    let _ = agent_event(mut box, a, 1, "1")
+    let cancel = AgentRequest { action: "cancel", id: "1", source: "Codex" }
+    assert agent_event(mut box, cancel, 2, "").status == "cancelled"
+    let _ = agent_event(mut box, a, 3, "2")
+    assert screen_event(mut box, DialRequest {}, 903).count == 0
+    assert box.tickets.is_empty()
+}

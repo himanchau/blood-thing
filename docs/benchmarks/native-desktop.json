@@ -1,0 +1,456 @@
+{
+  "notes": "Times are seconds since Linux boot. CPU is percent of total capacity. free is MemAvailable in KiB, rss is the native UI RSS in KiB. Runs overlap. No browser running during either sample.",
+  "beforeBrowserStopKiB": 345096,
+  "afterBrowserStopKiB": 395012,
+  "firstSwapFromLoopMs": 6.9,
+  "sampling": [
+    {
+      "hz": 100,
+      "time": 132.101574437,
+      "mem": {
+        "MemTotal": 499928,
+        "MemAvailable": 392776
+      },
+      "tasks": {
+        "weston": [
+          898,
+          21140,
+          8.8
+        ],
+        "blood-radio": [
+          3,
+          2908,
+          11.1
+        ],
+        "blood-thing": [
+          2715,
+          29204,
+          11.1
+        ]
+      }
+    },
+    {
+      "start": 132.102,
+      "end": 135.129,
+      "cpu": 0.84,
+      "free": 392716,
+      "rss": 29372,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.42
+      }
+    },
+    {
+      "start": 135.129,
+      "end": 138.167,
+      "cpu": 0.67,
+      "free": 392712,
+      "rss": 29372,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 138.167,
+      "end": 141.205,
+      "cpu": 1.83,
+      "free": 392584,
+      "rss": 29372,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 141.205,
+      "end": 144.243,
+      "cpu": 0.92,
+      "free": 392584,
+      "rss": 29372,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 144.243,
+      "end": 147.28,
+      "cpu": 5.5,
+      "free": 392584,
+      "rss": 30076,
+      "pctTotal": {
+        "weston": 1.58,
+        "blood-radio": 0.0,
+        "blood-thing": 2.67
+      }
+    },
+    {
+      "start": 147.28,
+      "end": 150.32,
+      "cpu": 1.33,
+      "free": 392536,
+      "rss": 29908,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 150.32,
+      "end": 153.36,
+      "cpu": 1.17,
+      "free": 392584,
+      "rss": 29740,
+      "pctTotal": {
+        "weston": 0.33,
+        "blood-radio": 0.0,
+        "blood-thing": 0.5
+      }
+    },
+    {
+      "start": 153.36,
+      "end": 156.4,
+      "cpu": 0.75,
+      "free": 392584,
+      "rss": 29908,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 156.4,
+      "end": 159.44,
+      "cpu": 14.68,
+      "free": 392584,
+      "rss": 30620,
+      "pctTotal": {
+        "weston": 2.84,
+        "blood-radio": 0.0,
+        "blood-thing": 9.67
+      }
+    },
+    {
+      "start": 159.44,
+      "end": 162.483,
+      "cpu": 15.31,
+      "free": 392584,
+      "rss": 30620,
+      "pctTotal": {
+        "weston": 2.9,
+        "blood-radio": 0.0,
+        "blood-thing": 10.02
+      }
+    },
+    {
+      "start": 162.483,
+      "end": 165.525,
+      "cpu": 14.2,
+      "free": 392584,
+      "rss": 30620,
+      "pctTotal": {
+        "weston": 2.94,
+        "blood-radio": 0.08,
+        "blood-thing": 10.25
+      }
+    },
+    {
+      "start": 165.525,
+      "end": 168.564,
+      "cpu": 15.99,
+      "free": 390092,
+      "rss": 30620,
+      "pctTotal": {
+        "weston": 2.91,
+        "blood-radio": 0.0,
+        "blood-thing": 9.91
+      }
+    },
+    {
+      "start": 168.564,
+      "end": 171.612,
+      "cpu": 10.73,
+      "free": 389956,
+      "rss": 29740,
+      "pctTotal": {
+        "weston": 1.9,
+        "blood-radio": 0.0,
+        "blood-thing": 6.11
+      }
+    },
+    {
+      "start": 171.612,
+      "end": 174.654,
+      "cpu": 1.16,
+      "free": 389952,
+      "rss": 30076,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 174.654,
+      "end": 177.692,
+      "cpu": 1.41,
+      "free": 389932,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.25,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 177.692,
+      "end": 180.732,
+      "cpu": 1.0,
+      "free": 389932,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 180.732,
+      "end": 183.772,
+      "cpu": 1.92,
+      "free": 389932,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.42,
+        "blood-radio": 0.0,
+        "blood-thing": 0.42
+      }
+    },
+    {
+      "start": 183.772,
+      "end": 186.812,
+      "cpu": 0.92,
+      "free": 389924,
+      "rss": 29752,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.17
+      }
+    }
+  ],
+  "mixedUsage": [
+    {
+      "hz": 100,
+      "time": 166.020444161,
+      "mem": {
+        "MemTotal": 499928,
+        "MemAvailable": 390148
+      },
+      "tasks": {
+        "weston": [
+          1043,
+          21324,
+          8.8
+        ],
+        "blood-radio": [
+          4,
+          2908,
+          11.1
+        ],
+        "blood-thing": [
+          3152,
+          30620,
+          11.1
+        ]
+      }
+    },
+    {
+      "start": 166.02,
+      "end": 169.051,
+      "cpu": 15.1,
+      "free": 390088,
+      "rss": 30620,
+      "pctTotal": {
+        "weston": 2.84,
+        "blood-radio": 0.0,
+        "blood-thing": 10.01
+      }
+    },
+    {
+      "start": 169.051,
+      "end": 172.094,
+      "cpu": 8.36,
+      "free": 389956,
+      "rss": 29704,
+      "pctTotal": {
+        "weston": 1.41,
+        "blood-radio": 0.0,
+        "blood-thing": 4.64
+      }
+    },
+    {
+      "start": 172.094,
+      "end": 175.134,
+      "cpu": 1.16,
+      "free": 389936,
+      "rss": 29704,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 175.134,
+      "end": 178.177,
+      "cpu": 1.41,
+      "free": 389932,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.25,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 178.177,
+      "end": 181.221,
+      "cpu": 1.5,
+      "free": 389932,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.33
+      }
+    },
+    {
+      "start": 181.221,
+      "end": 184.265,
+      "cpu": 1.33,
+      "free": 389932,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.42,
+        "blood-radio": 0.0,
+        "blood-thing": 0.42
+      }
+    },
+    {
+      "start": 184.265,
+      "end": 187.309,
+      "cpu": 1.16,
+      "free": 392556,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.17
+      }
+    },
+    {
+      "start": 187.309,
+      "end": 190.35,
+      "cpu": 0.5,
+      "free": 392552,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.0,
+        "blood-radio": 0.08,
+        "blood-thing": 0.08
+      }
+    },
+    {
+      "start": 190.35,
+      "end": 193.392,
+      "cpu": 1.25,
+      "free": 392552,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.17
+      }
+    },
+    {
+      "start": 193.392,
+      "end": 196.435,
+      "cpu": 0.83,
+      "free": 392552,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.17,
+        "blood-radio": 0.0,
+        "blood-thing": 0.17
+      }
+    },
+    {
+      "start": 196.435,
+      "end": 199.475,
+      "cpu": 7.72,
+      "free": 392556,
+      "rss": 30056,
+      "pctTotal": {
+        "weston": 1.74,
+        "blood-radio": 0.0,
+        "blood-thing": 4.57
+      }
+    },
+    {
+      "start": 199.475,
+      "end": 202.52,
+      "cpu": 1.16,
+      "free": 392556,
+      "rss": 29716,
+      "pctTotal": {
+        "weston": 0.08,
+        "blood-radio": 0.0,
+        "blood-thing": 0.17
+      }
+    },
+    {
+      "start": 202.52,
+      "end": 205.563,
+      "cpu": 1.33,
+      "free": 392556,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.33,
+        "blood-radio": 0.0,
+        "blood-thing": 0.5
+      }
+    },
+    {
+      "start": 205.563,
+      "end": 208.608,
+      "cpu": 1.24,
+      "free": 392556,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.25,
+        "blood-radio": 0.0,
+        "blood-thing": 0.25
+      }
+    },
+    {
+      "start": 208.608,
+      "end": 211.649,
+      "cpu": 1.25,
+      "free": 392556,
+      "rss": 29920,
+      "pctTotal": {
+        "weston": 0.42,
+        "blood-radio": 0.0,
+        "blood-thing": 0.42
+      }
+    }
+  ]
+}

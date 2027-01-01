@@ -1,0 +1,17 @@
+Workspace {
+    members: [
+        "."
+        "renderer"
+        "renderer/arcade"
+        "renderer/palette"
+        "apps/agents/renderer"
+        "apps/standby/renderer"
+        "apps/snake/renderer"
+        "apps/orbit/renderer"
+        "apps/bloom/renderer"
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+    ]
+}

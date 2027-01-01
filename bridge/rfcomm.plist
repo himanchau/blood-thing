@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>org.blood-thing.rfcomm</string>
+<key>CFBundleName</key><string>Dash Bluetooth</string>
+<key>CFBundleExecutable</key><string>rfcomm-mac</string>
+<key>NSBluetoothAlwaysUsageDescription</key>
+<string>Connect to your Car Thing for app updates, controls and agent questions over Bluetooth.</string>
+</dict></plist>

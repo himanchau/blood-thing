@@ -1,0 +1,327 @@
+{
+  "device": {
+    "firmware": "Thing Labs 8.9.2",
+    "gpu": "Mali-G31",
+    "browser": "Chromium 69",
+    "displayHz": 60,
+    "viewport": [
+      800,
+      480
+    ],
+    "animation": [
+      720,
+      94
+    ]
+  },
+  "sevenSeconds": {
+    "original": {
+      "fps": 20.1442960211447,
+      "rafFps": 59.85987658033638,
+      "wallClockGapMs": {
+        "p50": 50,
+        "p95": 50.7,
+        "max": 66.3
+      }
+    },
+    "browser": {
+      "canvas": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 59.575,
+        "rafFps": 59.575,
+        "frames": 418,
+        "duplicates": 0,
+        "missed": 3,
+        "emptyTicks": 0,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 16.666,
+          "p99": 16.666,
+          "max": 33.332
+        },
+        "gapSlots": {
+          "one": 414,
+          "two": 3,
+          "three": 0,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.5,
+          "p95": 1,
+          "p99": 1.5,
+          "max": 2.8
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      },
+      "blood": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 59.005,
+        "rafFps": 59.005,
+        "frames": 414,
+        "duplicates": 0,
+        "missed": 7,
+        "emptyTicks": 0,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 16.666,
+          "p99": 33.332,
+          "max": 49.998
+        },
+        "gapSlots": {
+          "one": 407,
+          "two": 5,
+          "three": 1,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.6,
+          "p95": 3.2,
+          "p99": 3.9,
+          "max": 5.1
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      },
+      "gl": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 59.717,
+        "rafFps": 59.717,
+        "frames": 419,
+        "duplicates": 0,
+        "missed": 2,
+        "emptyTicks": 0,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 16.666,
+          "p99": 16.666,
+          "max": 33.332
+        },
+        "gapSlots": {
+          "one": 416,
+          "two": 2,
+          "three": 0,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.3,
+          "p95": 0.8,
+          "p99": 3,
+          "max": 8.5
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      }
+    },
+    "browserStress": {
+      "gl-0": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 59.717,
+        "rafFps": 59.86,
+        "frames": 419,
+        "duplicates": 0,
+        "missed": 2,
+        "emptyTicks": 1,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 16.666,
+          "p99": 16.666,
+          "max": 33.332
+        },
+        "gapSlots": {
+          "one": 416,
+          "two": 2,
+          "three": 0,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.3,
+          "p95": 0.6,
+          "p99": 1.4,
+          "max": 3.3
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      },
+      "gl-16": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 59.147,
+        "rafFps": 59.147,
+        "frames": 415,
+        "duplicates": 0,
+        "missed": 6,
+        "emptyTicks": 0,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 16.666,
+          "p99": 33.332,
+          "max": 33.332
+        },
+        "gapSlots": {
+          "one": 408,
+          "two": 6,
+          "three": 0,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.4,
+          "p95": 0.7,
+          "p99": 1.9,
+          "max": 3.4
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      },
+      "gl-64": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 52.876,
+        "rafFps": 58.15,
+        "frames": 371,
+        "duplicates": 0,
+        "missed": 50,
+        "emptyTicks": 37,
+        "gapsMs": {
+          "p50": 16.666,
+          "p95": 33.332,
+          "p99": 33.332,
+          "max": 49.998
+        },
+        "gapSlots": {
+          "one": 323,
+          "two": 44,
+          "three": 3,
+          "fourOrMore": 0
+        },
+        "submitMs": {
+          "p50": 0.4,
+          "p95": 0.9,
+          "p99": 1.7,
+          "max": 3.7
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      },
+      "gl-128": {
+        "app": "Relay",
+        "height": 94,
+        "targetHz": 60,
+        "durationMs": 7016.386,
+        "fps": 28.362,
+        "rafFps": 57.294,
+        "frames": 199,
+        "duplicates": 0,
+        "missed": 222,
+        "emptyTicks": 203,
+        "gapsMs": {
+          "p50": 33.332,
+          "p95": 49.998,
+          "p99": 66.664,
+          "max": 66.664
+        },
+        "gapSlots": {
+          "one": 0,
+          "two": 178,
+          "three": 17,
+          "fourOrMore": 3
+        },
+        "submitMs": {
+          "p50": 0.4,
+          "p95": 0.7,
+          "p99": 1.6,
+          "max": 3
+        },
+        "longTaskCount": 0,
+        "longTaskMs": null
+      }
+    },
+    "native": {
+      "0": {
+        "frames": 419,
+        "ms": 7015.806,
+        "fps": 59.722,
+        "p50": 16.643,
+        "p95": 17.32,
+        "p99": 18.171,
+        "max": 32.154,
+        "submitP95": 17.077
+      },
+      "16": {
+        "frames": 420,
+        "ms": 7000.928,
+        "fps": 59.992,
+        "p50": 16.578,
+        "p95": 17.805,
+        "p99": 18.663,
+        "max": 22.025,
+        "submitP95": 17.208
+      },
+      "64": {
+        "frames": 420,
+        "ms": 7001.748,
+        "fps": 59.985,
+        "p50": 16.644,
+        "p95": 17.933,
+        "p99": 18.513,
+        "max": 18.784,
+        "submitP95": 17.436
+      },
+      "128": {
+        "frames": 264,
+        "ms": 7001.222,
+        "fps": 37.708,
+        "p50": 18.221,
+        "p95": 51.998,
+        "p99": 55.691,
+        "max": 58.771,
+        "submitP95": 51.548
+      }
+    }
+  },
+  "fortyFiveSeconds": {
+    "browserGL": {
+      "durationMs": 45014.866,
+      "frames": 2678,
+      "fps": 59.491,
+      "rafFps": 59.536,
+      "missed": 23,
+      "emptyTicks": 2,
+      "duplicates": 0,
+      "longTaskCount": 0,
+      "gapsMs": {
+        "p50": 16.666,
+        "p95": 16.666,
+        "p99": 16.666,
+        "max": 49.998
+      },
+      "systemBusyPct": 45.0
+    },
+    "native": {
+      "frames": 2693,
+      "ms": 45015.984,
+      "fps": 59.823,
+      "p50": 16.635,
+      "p95": 17.384,
+      "p99": 19.566,
+      "max": 34.804,
+      "submitP95": 17.131,
+      "systemBusyPct": 22.4
+    }
+  }
+}

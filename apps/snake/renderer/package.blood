@@ -1,0 +1,1 @@
+Package { name: "snake_game", deps: [Dep { name: "arcade" }] }

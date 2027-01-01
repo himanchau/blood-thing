@@ -1,0 +1,9 @@
+namespace blood_thing
+
+pub fn app_bloom() -> App {
+    App {
+        menu: Preset { id: "bloom", name: "Bloom" }
+        visual: "sun"
+        channels: [Channel { id: "vault", title: "Bloom", label: "Car Thing", subtitle: "Press the dial on your device to play", description: "Turn to aim · Press to fire · Hold to pause" }]
+    }
+}

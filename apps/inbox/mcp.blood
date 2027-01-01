@@ -1,0 +1,68 @@
+namespace blood_thing
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct ToolArgs {
+    priv prompt: str = ""
+    priv choices: Vec<str> = []
+    priv id: str = ""
+    priv wait_seconds: u64 = 0
+}
+
+pub fn post_local<T: std.Json, R: std.Json>(path: str, role: str, event: T) -> Option<R> needs { http.Client } {
+    let req = http.ClientRequest.post("http://127.0.0.1:8174$path").with_json(event)
+        .with_timeout(http.ClientTimeout { total_ms: 1200 })
+        .with_header("X-Blood-Thing", role) ?? return .None
+    let response = http.Client.execute(req) ?? return .None
+    if response.status != 200 { return .None }
+    .Some(std.json.decode_bytes<R>(response.body) ?? return .None)
+}
+
+priv fn run_tool(name: str, source: str, args: ToolArgs) -> mcp.Tool.Result needs { http.Client, std.sys.Clock } {
+    if args.wait_seconds > 20 { return mcp.Tool.Result.error("Maximum wait is 20 seconds.") }
+    let event = AgentRequest { action: name.clone(), source: source.clone(), prompt: args.prompt.clone(), choices: args.choices.clone(), id: args.id.clone() }
+    let reply = post_local<AgentRequest, Receipt>("/agent", "mcp", event) ?? return mcp.Tool.Result.error("Start blood-thing on port 8174 with Inbox enabled.")
+    if name == "ask" || name == "result" {
+        for _ in 0..(args.wait_seconds * 4) {
+            if reply.status != "pending" { break }
+            std.time.sleep(std.time.millis(250))
+            let check = AgentRequest { action: "result", source: source.clone(), id: reply.id.clone() }
+            reply = post_local<AgentRequest, Receipt>("/agent", "mcp", check) ?? break
+        }
+    }
+    if reply.status.starts_with("invalid") || reply.status == "busy" { return mcp.Tool.Result.error(reply.status) }
+    mcp.Tool.Result.text(std.json.encode(reply))
+}
+
+pub fn run_mcp(source: str) -> u8 needs { std.sys.Stdio, http.Client, std.sys.Clock } {
+    try {
+        let ask = mcp.Schema.parse(r#"{"type":"object","properties":{"prompt":{"type":"string","maxLength":100},"choices":{"type":"array","items":{"type":"string","maxLength":36},"minItems":2,"maxItems":4},"wait_seconds":{"type":"integer","minimum":0,"maximum":20}},"required":["prompt","choices"],"additionalProperties":false}"#)?
+        let show = mcp.Schema.parse(r#"{"type":"object","properties":{"prompt":{"type":"string","maxLength":100}},"required":["prompt"],"additionalProperties":false}"#)?
+        let result = mcp.Schema.parse(r#"{"type":"object","properties":{"id":{"type":"string"},"wait_seconds":{"type":"integer","minimum":0,"maximum":20}},"required":["id"],"additionalProperties":false}"#)?
+        let cancel = mcp.Schema.parse(r#"{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}"#)?
+        let tools = mcp.Catalog.new(tools: [
+            mcp.Tool.new("ask", "Ask the user on their physical display. One line, 100 UTF-8 bytes, 2-4 distinct options up to 36 bytes. Returns a ticket immediately unless wait_seconds is given. Use result for pending tickets. Never infer consent from silence or bypass permission prompts.", move ask),
+            mcp.Tool.new("show", "Show one short update on the display (100 UTF-8 bytes). Dismissal is not approval.", move show),
+            mcp.Tool.new("result", "Check a ticket by id. Optionally wait up to 20 seconds. Only answered includes a choice. Pending tickets expire after 15 minutes.", move result),
+            mcp.Tool.new("cancel", "Withdraw your pending question or status card by id.", move cancel),
+        ])?
+        let session = mcp.Session.new(mcp.Session.Config.new("blood-thing", "0.1.0"), move tools)?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let out = match try call.decode<ToolArgs>() {
+                        .Ok(args) => run_tool(call.name, source, args),
+                        .Err(bad) => mcp.Tool.Result.error(bad.format()),
+                    }
+                    let _ = session.reply_tool(call.id, move out)
+                }
+                _ => ()
+            }
+        }
+        0
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
+    }
+}

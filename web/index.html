@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dash · Simulator</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 32'%3E%3Cpath fill='%23ff383d' d='M0 27 13 5h8L8 27zM13 27 26 5h8L21 27z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/ui.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 34 32" fill="currentColor" aria-hidden="true">
+          <path d="M0 27 13 5h8L8 27zM13 27 26 5h8L21 27z" /></svg
+        >Dash
+      </div>
+      <button id="help"><span>Controls</span> <kbd>?</kbd></button>
+    </header>
+    <main>
+      <div class="rig">
+        <nav aria-label="Hardware presets"></nav>
+        <div class="shell">
+          <section id="screen" aria-label="Device display">
+            <div class="top">
+              <b id="appName">AGENTS</b><span id="tip" class="control-hint"></span>
+              <button id="mail" hidden></button><span id="count"></span>
+              <span id="mode">STARTING</span>
+            </div>
+            <div id="view">
+              <div class="name">
+                <span id="label"></span><span id="status"></span>
+              </div>
+              <h1></h1>
+              <div id="subtitle"></div>
+              <canvas width="720" height="94"></canvas>
+              <div id="metrics"></div>
+            </div>
+            <div id="foot">
+              <button id="previous"></button
+              ><button id="select" aria-label="Press dial"></button
+              ><button id="next"></button>
+            </div>
+            <section id="inbox" aria-label="Agent inbox" hidden>
+              <div id="card" aria-live="polite"></div>
+              <div id="inbox-actions">
+                <button id="leave">‹ Apps</button>
+                <span id="feedback"></span>
+                <button id="reply">Send ↵</button>
+              </div>
+            </section>
+            <div id="menu" hidden></div>
+            <div id="note" role="status" hidden></div>
+          </section>
+          <aside>
+            <div class="grip">
+              <button
+                id="dial"
+                aria-label="Dial — drag or scroll to turn, click to press"
+              >
+                <span></span>
+              </button>
+            </div>
+            <button
+              id="back"
+              aria-label="Back or open apps"
+              title="Back or open apps"
+            ></button>
+          </aside>
+        </div>
+        <div class="caption">
+          <span id="resolution">SIMULATOR &nbsp; / &nbsp; 800 × 480</span
+          ><span id="hint">Scroll to turn · Click to select</span>
+        </div>
+      </div>
+    </main>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close controls">×</button>
+      </form>
+      <h2>Controls</h2>
+      <dl>
+        <dt>Turn</dt>
+        <dd>Drag the dial, scroll or use ← →</dd>
+        <dt>Press</dt>
+        <dd>Click the dial or hit Enter</dd>
+        <dt>Hold</dt>
+        <dd>Long press or H for details or power</dd>
+        <dt>Fine control</dt>
+        <dd>Shift + arrows to adjust a level</dd>
+        <dt>Presets</dt>
+        <dd>1 – 4 to switch apps</dd>
+        <dt>Agent inbox</dt>
+        <dd>Press I to open, turn to choose, press to reply</dd>
+        <dt>All apps</dt>
+        <dd>Use Back or press M</dd>
+        <dt>Stand-by</dt>
+        <dd>Tap ••• to enter or leave Stand-by</dd>
+        <dt>Save moment</dt>
+        <dd>Hold Back or press B</dd>
+        <dt>Back</dt>
+        <dd>Escape or the round back button</dd>
+      </dl>
+      <p>
+        Demo actions stay in the simulator. Live actions control a configured
+        service on the host.
+      </p>
+    </dialog>
+  </body>
+</html>

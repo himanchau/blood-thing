@@ -1,0 +1,23 @@
+namespace relay
+
+/// Kind 1 Snake, 2 Orbit, 3 Bloom. Events 0 tick, 1 clockwise-positive dial,
+/// 2 press, 3 hold and 4 covered. Zero the buffer only on first use.
+/// Returns 1 for an active round. The host retains the opaque state between calls.
+@export("game_step")
+pub fn game_step(kind: i32, event: i32, delta: i32, elapsed: i32, mut s: [i32]) -> u32 {
+    if s.len() < arcade.WORDS || kind < 1 || kind > 3 { return 0u32 }
+    if kind == 1 { return snake_game.step(event, delta, elapsed, mut s) }
+    if kind == 2 { return orbit_game.step(event, delta, elapsed, mut s) }
+    bloom_game.step(event, delta, elapsed, mut s)
+}
+
+@export("bloom_frame")
+pub fn bloom_frame(s: [i32], mut pixels: [u8]) -> u32 {
+    bloom_game.frame(s, mut pixels)
+}
+
+test "games refuse invalid modes and short buffers without writing" {
+    let s = [0i32; 484]
+    assert game_step(4, 2, 0, 0, mut s) == 0 && s[0] == 0
+    assert game_step(1, 2, 0, 0, mut s[0..483]) == 0 && s[0] == 0
+}

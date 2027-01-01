@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=800,initial-scale=1,user-scalable=no" />
+  <title>Dash · USB</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #0b0c0e;
+      color: #f8f7f5;
+      margin: 0;
+      font: 18px monospace;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    main {
+      width: 800px;
+      height: 480px;
+      padding: 0 32px;
+      position: absolute;
+      transform-origin: 0 0;
+    }
+    #card {
+      height: 426px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .inbox-top,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #b9babe;
+    }
+    .inbox-top {
+      height: 58px;
+      border-bottom: 1px solid #343539;
+      letter-spacing: 1px;
+    }
+    .inbox-top strong {
+      color: white;
+      letter-spacing: 2px;
+    }
+    .sender {
+      color: #ff383d;
+      text-transform: uppercase;
+      margin: 16px 0 8px;
+      font-weight: bold;
+    }
+    h2 {
+      font: 600 28px/1.08 sans-serif;
+      margin: 0;
+      overflow-wrap: break-word;
+    }
+    .standby {
+      margin: auto 0;
+    }
+    .standby h2 {
+      font-size: 44px;
+    }
+    .choices {
+      margin-top: auto;
+      padding: 5px 0 12px;
+    }
+    button {
+      color: inherit;
+      background: transparent;
+      border: none;
+      text-align: left;
+      font: inherit;
+    }
+    .choices button {
+      display: block;
+      border-radius: 7px;
+      padding: 0 18px;
+      margin-top: 6px;
+      height: 43px;
+      width: 100%;
+      background: #202125;
+      font: bold 20px sans-serif;
+      white-space: pre;
+    }
+    .choices button:before {
+      content: '○';
+      display: inline-block;
+      width: 32px;
+    }
+    .choices button.active {
+      background: #ff383d;
+      color: #0b0c0e;
+    }
+    .choices button.active:before {
+      content: '●';
+    }
+    footer {
+      height: 54px;
+      border-top: 1px solid #343539;
+    }
+    #hint { transition: opacity 200ms ease-out; }
+    #send {
+      color: #ff383d;
+      font-weight: bold;
+      height: 100%;
+    }
+  </style>
+  <main>
+    <div id="card">Connecting to Dash…</div>
+    <footer>
+      <span id="hint">USB / INBOX</span><button id="send"></button>
+    </footer>
+  </main>
+  <script src="/panel.js"></script>
+</html>
