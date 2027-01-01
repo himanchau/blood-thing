@@ -116,6 +116,29 @@ def status(adb, serial):
     }
 
 
+def active_display(adb, serial):
+    """Verify a running standalone release without opening a second EGL context."""
+    state = status(adb, serial)
+    if not state["installed"] and not state["running"]:
+        return False
+    if not (state["installed"] and state["running"] and state["current"]):
+        raise RuntimeError(
+            "Wait for the standalone display to start, then retry pairing."
+        )
+    probe = """set -eu
+cd -P /var/blood-thing/current
+pid=$(cat /run/blood-thing-service.pid)
+case "$pid" in *[!0-9]*|'') exit 1;; esac
+test "$(readlink /proc/$pid/cwd)" = "$PWD"
+test -S /tmp/blood-thing.sock
+test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "${PWD##*/}"
+sha256sum -cs SHA256SUMS
+echo READY"""
+    if adb_command(adb, serial, "shell", probe) != "READY":
+        raise RuntimeError("Could not verify the running Dash release.")
+    return True
+
+
 def _change(adb, serial, action):
     payload = {INSTALLER: script(INSTALLER), CONF: script(CONF)}
     release = "-"

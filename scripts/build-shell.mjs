@@ -24,6 +24,7 @@ execFileSync(
     '-L.local/native-build',
     '-lwave',
     '-ldl',
+    '-lpthread',
     '-lm',
     '-o',
     target + '.tmp',

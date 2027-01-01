@@ -1,6 +1,6 @@
 // Blood owns the retained scene, vertex stream and both shaders. This adapter
 // binds the GLES2 ABI for either the bars or the ribbon stress scene.
-#include "blood_wave.h"
+#include "ribbon.h"
 #include "surface.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,11 +115,16 @@ static void setup(void) {
   REQUIRE(glGetError() == 0);
 }
 static void render(double t) {
-  unsigned count = strands ? wave_strip(t, 0, strands, xy, values)
-                           : wave_gpu_step(&model, 1, t, 0, xy, 1080);
+  unsigned count;
+  const uint16_t *data = xy;
+  if (strands)
+    data = ribbon_prepare(t, 0, strands, xy, values, &count);
+  else
+    count = wave_gpu_step(&model, 1, t, 0, xy, 1080);
   REQUIRE(count == (strands ? strands * 484 - 2 : 540));
   glClear(COLOR_BUFFER_BIT);
-  glBufferSubData(ARRAY_BUFFER, 0, (strands ? count*3 : values) * sizeof(uint16_t), xy);
+  glBufferSubData(ARRAY_BUFFER, 0, (strands ? count*3 : values) * sizeof(uint16_t), data);
+  ribbon_queue_next(t, 0, strands);
   glDrawArrays(strands ? 5 : TRIANGLES, 0, count);
 }
 // Read back once before timing. Check every pixel, tolerating RGB565 rounding.
@@ -199,6 +204,7 @@ int main(int argc, char **argv) {
            gap[(n * 95 - 1) / 100], gap[(n * 99 - 1) / 100], gap[n - 1],
            submit[(n * 95 - 1) / 100]);
   }
+  ribbon_close();
   REQUIRE(wave_close(&model, 1));
   return 0;
 }

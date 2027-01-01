@@ -10,14 +10,20 @@ One software reboot with the shader cache populated submitted the grid **1.951 s
 
 The new renderer submits the panel's rotated coordinates directly and waits for DRM page flips before reusing a buffer. Blood advances each ribbon by rotating a unit vector and generates triangle strips. At 128 strands that sends 61,950 vertices to the GPU, down from 184,320 for independent triangles, with the same 240 segments per strand. The original direct implementation ran at 30.77 FPS in a four-second stress trial.
 
+Above 64 strands, a worker now runs the Blood geometry kernel for the next 60 Hz refresh while the render thread submits the current strip and waits for the display. The first frame, scene changes and timing errors of 12 ms or more use fresh synchronous geometry. Smaller scenes run without starting a worker.
+
 | Direct scanout workload | FPS | p95 frame gap |
 | --- | ---: | ---: |
 | 90 bars | 60.12 | 17.32 ms |
 | 16 strands | 60.12 | 16.84 ms |
 | 64 strands | 60.09 | 17.31 ms |
-| 128 strands | 49.60 | 27.31 ms |
+| 128 strands, synchronous | 49.60 | 27.31 ms |
+| 128 strands, worker, run 1 | **59.90** | **16.84 ms** |
+| 128 strands, worker, run 2 | **59.90** | **16.80 ms** |
 
-One seven-second trial per scene, with Weston and the main app stopped. The benchmark counts submitted swaps. The final flip can still be pending at the end of a trial. The panel refreshes at 60 Hz. The earlier Weston stress result below was faster at 128 strands. The builds, background load and presentation paths differed. These are synthetic workloads, not input latency measurements.
+Each row covers seven seconds with Weston and the main app stopped. A five-second repeat of the synchronous build just before testing the worker measured 48.63 FPS and a 27.09 ms p95 gap. Both worker trials submitted 420 frames and each had a longest gap of about 27 ms. The same 61,950 vertices were drawn per frame.
+
+The benchmark counts submitted swaps. The final flip can still be pending at the end of a trial. The panel refreshes at 60 Hz. These synthetic tests measure rendering throughput. They do not measure input latency or the frame rate of every app. The earlier Weston results below used different builds and background workloads.
 
 ## Mac bridge migration
 

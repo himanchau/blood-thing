@@ -14,6 +14,8 @@ For wireless operation, use [Python 3.13+ with TLS-PSK support](radio.md#runtime
 
 ## Choose the right path
 
+**Moving a working Dash to another Mac?** Connect over USB with no buttons held. Once the launcher appears, run `BLOOD_THING_TRANSPORT=usb ./install start` in the new checkout and confirm trust. Setup verifies the running release and connects to it without changing the device. Leave the terminal open. This command gives the cable priority if your first Mac is still connected over Bluetooth. Pairing files and Bluetooth keys stay local to each computer. For live agents and media, follow the [Mac menu bar instructions](#mac-menu-bar).
+
 **Already running Thing Labs 8.9.2 with USB debugging?** Connect normally, let it finish starting, and open the installer. Confirm the pairing. It checks the firmware version and renders each sample app offscreen before saving the pairing. If the installer cannot see a running device, choose **2** to retry after checking the cable and drivers. Do not choose the stock firmware option to fix an ADB connection.
 
 **Still on Spotify firmware?** Read the [operating system requirements](requirements.md) and [recovery guide](firmware.md) before proceeding. Allow 10 GiB of free space. You need Git, libusb, a working Python environment with venv and pip, and access to the USB device. A firmware change can erase data or leave the device unable to boot. The new write and restore paths have passed fixture tests only. Use a spare unit for hardware validation before broad use.

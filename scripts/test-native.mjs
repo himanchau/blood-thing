@@ -45,23 +45,26 @@ try {
       ],
       { cwd: 'renderer', stdio: 'inherit' },
     )
-    const play = join(dir, 'play')
-    execFileSync(
-      process.env.CC || 'cc',
-      [
-        '-std=gnu11',
-        '-I' + dir,
-        'tests/games.c',
-        lib,
-        '-lm',
-        '-Wl,-rpath,' + dir,
-        '-o',
-        play,
-      ],
-      { stdio: 'inherit' },
-    )
-    execFileSync(play, [], { stdio: 'inherit' })
-    console.log('Native game controls and draw bounds passed')
+    for (const test of ['games', 'ribbon']) {
+      const bin = join(dir, test)
+      execFileSync(
+        process.env.CC || 'cc',
+        [
+          '-std=gnu11',
+          '-I' + dir,
+          'tests/' + test + '.c',
+          lib,
+          '-lm',
+          '-pthread',
+          '-Wl,-rpath,' + dir,
+          '-o',
+          bin,
+        ],
+        { stdio: 'inherit' },
+      )
+      execFileSync(bin, [], { stdio: 'inherit' })
+    }
+    console.log('Native game controls, draw bounds and ribbon worker passed')
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })

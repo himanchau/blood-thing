@@ -1,5 +1,5 @@
 #include "graphics.h"
-#include "blood_wave.h"
+#include "ribbon.h"
 #include "surface.h"
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -257,8 +257,12 @@ void gfx_wave(int x, int y, int w, int h, U rgb, double seconds, U index,
     return;
   flush();
   U values = strands ? strands * 4320 : 1080;
-  U n = strands ? wave_strip(seconds, index, strands, xy, values)
-                : wave_gpu_step(&model, 1, seconds, index, xy, values);
+  U n;
+  const uint16_t *data = xy;
+  if (strands)
+    data = ribbon_prepare(seconds, index, strands, xy, values, &n);
+  else
+    n = wave_gpu_step(&model, 1, seconds, index, xy, values);
   if (n != (strands ? 484 * strands - 2 : 540))
     return;
   surface_viewport(x, H - y - h, w, h);
@@ -272,7 +276,8 @@ void gfx_wave(int x, int y, int w, int h, U rgb, double seconds, U index,
     glDisable(BLEND);
   glBindBuffer(BUFFER, buffers[1]);
   if (strands) values = n*3;
-  glBufferSubData(BUFFER, 0, values * sizeof(*xy), xy);
+  glBufferSubData(BUFFER, 0, values * sizeof(*xy), data);
+  ribbon_queue_next(seconds, index, strands);
   glDisableVertexAttribArray(1);
   glVertexAttribPointer(0, strands ? 3 : 2, USHORT, 0, 0, NULL);
   glDrawArrays(strands ? 5 : TRIANGLES, 0, n);
@@ -881,6 +886,7 @@ fail:
   return 0;
 }
 void gfx_close(void) {
+  ribbon_close();
   used = 0;
   if (model)
     wave_close(&model, 1);

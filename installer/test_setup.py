@@ -38,6 +38,13 @@ class Wizard(unittest.TestCase):
                 LOCAL=self.home,
             )
         )
+        self.device = self.stack.enter_context(
+            patch.object(
+                s.standalone,
+                "status",
+                return_value={"installed": False, "running": False},
+            )
+        )
         self.run_step = self.stack.enter_context(patch.object(s, "run"))
         self.yes = self.stack.enter_context(patch.object(s, "yes", return_value=True))
         self.stack.enter_context(
@@ -125,6 +132,50 @@ class Wizard(unittest.TestCase):
             self.run_step.call_args_list[1].args,
             (s.sys.executable, "-I", "-B", "installer/autoboot.py", "enable", "ONE"),
         )
+
+    def test_new_host_attaches_without_replacing_running_display(self):
+        self.device.return_value = {
+            "installed": True,
+            "running": True,
+            "current": "a" * 64,
+        }
+        self.yes.side_effect = [True, False]
+        with (
+            patch.object(s.standalone, "adb_command", return_value="READY") as probe,
+            patch.object(s, "persistent") as install,
+        ):
+            s.connect("adb", "ONE", True)
+        install.assert_not_called()
+        self.assertIn("sha256sum -cs SHA256SUMS", probe.call_args.args[-1])
+        self.assertEqual(s.paired(), "ONE")
+        self.assertTrue(s.wireless.marked("ONE"))
+        self.assertFalse(s.wireless.RADIO.exists())
+        self.run_step.assert_called_once()
+        self.assertEqual(
+            self.run_step.call_args.args,
+            (s.sys.executable, "-I", "-B", "scripts/native.py", "ONE"),
+        )
+
+    def test_unverified_display_does_not_pair_or_take_over_gpu(self):
+        self.device.return_value = {
+            "installed": True,
+            "running": True,
+            "current": "a" * 64,
+        }
+        with (
+            patch.object(s.standalone, "adb_command", return_value=""),
+            self.assertRaises(RuntimeError),
+        ):
+            s.connect("adb", "ONE", False)
+        self.assertIsNone(s.paired())
+        self.assertFalse(s.wireless.marked("ONE"))
+        self.run_step.assert_not_called()
+
+    def test_trust_precedes_standalone_probe(self):
+        self.yes.return_value = False
+        s.connect("adb", "ONE", False)
+        self.device.assert_not_called()
+        self.assertIsNone(s.paired())
 
     def test_bad_gpu_does_not_pair(self):
         self.run_step.side_effect = RuntimeError("GPU")

@@ -181,6 +181,7 @@ native/input.h
 native/kms.c
 native/kms.h
 native/radio.c
+native/ribbon.h
 native/runtime.c
 native/standalone.h
 native/surface.c
@@ -276,6 +277,7 @@ tests/native-sources.test.mjs
 tests/perf.test.mjs
 tests/portable.test.mjs
 tests/relay.test.mjs
+tests/ribbon.c
 tests/spotify.test.mjs
 tests/standalone.c
 tests/standalone.test.mjs

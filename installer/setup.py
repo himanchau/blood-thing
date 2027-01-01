@@ -603,13 +603,28 @@ def connect(adb, serial, setup):
         "DASH_PYTHON": sys.executable,
         "BLOOD_THING_BUNDLE": "1",
     }
+    active = False
     if setup or not previous:
-        print("Checking the GPU and app screens without taking control…")
-        run(sys.executable, "-I", "-B", "scripts/native.py", "--check", serial, env=env)
+        active = standalone.active_display(adb, serial)
+        if active:
+            print("Verified the running Dash display. Attaching without reinstalling.")
+        else:
+            print("Checking the GPU and app screens without taking control…")
+            run(
+                sys.executable,
+                "-I",
+                "-B",
+                "scripts/native.py",
+                "--check",
+                serial,
+                env=env,
+            )
     if not previous:
         LOCAL.mkdir(mode=0o700, exist_ok=True)
         with PAIRED.open("x") as f:
             f.write(serial + "\n")
+    if active:
+        wireless.mark(serial)
     if (
         setup
         and not wireless.marked(serial)
