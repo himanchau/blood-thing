@@ -22,7 +22,12 @@ jobs:
       - name: Test simulated devices and radio
         run: |
           npm run test:installer
-          npm run test:radio
+          # The macOS fixture loads libssl.3.dylib. Homebrew's unversioned
+          # openssl alias may point at a different major version.
+          if ! test -f "$(brew --prefix openssl@3)/lib/libssl.3.dylib"; then
+            brew install openssl@3
+          fi
+          DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib" node --test scripts/test-radio.mjs
       - name: Verify the portable release from a clean extraction
         run: |
           npm run release:zip
