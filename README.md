@@ -28,7 +28,7 @@ Open this repo in your coding agent and try the closing prompt.
 - **Have an old Car Thing?** Dash runs on the original Spotify Car Thing (Superbird) with Thing Labs 8.9.2. [Check the USB and backup requirements](docs/requirements.md) before flashing. Once set up, the clock and games work on wall power without a phone or computer.
 - **Want live sessions?** [Connect Dash Bridge on macOS](#connect-a-mac) over Bluetooth or USB. Agents can send questions through the [Model Context Protocol (MCP) server](docs/inbox.md).
 
-The native interface uses [Blood](https://github.com/anomalyco/blood) and OpenGL ES. The little red wheel [spins into the corner](docs/dash-device.gif) at startup. Turn the dial and the eyes spin with it.
+The native interface uses [Blood](https://github.com/anomalyco/blood) and OpenGL ES.
 
 ## Watch your agents
 
