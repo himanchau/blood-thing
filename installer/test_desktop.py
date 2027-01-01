@@ -139,6 +139,10 @@ class Desktop(unittest.TestCase):
                 d.early_change("early-enable", False)
                 self.assertEqual(d.HOOK.read_bytes(), d.EARLY)
                 self.assertIn(d.GUARD, d.COMPOSITOR.read_bytes())
+                legacy = original.replace(d.WESTON_LINE, d.LEGACY_GUARD + d.WESTON_LINE)
+                self.assertEqual(d.early_images(legacy), (original, d.COMPOSITOR.read_bytes()))
+                self.assertIn(b"DASH_KMS_GUARD", d.GUARD)
+                self.assertIn(b"/run/dash-wayland", d.GUARD)
                 self.assertEqual((d.BASE / "vendor-S51Weston").read_bytes(), original)
                 with self.assertRaises(RuntimeError):
                     d.usb_change(False, False)

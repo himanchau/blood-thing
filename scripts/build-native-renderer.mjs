@@ -192,11 +192,11 @@ exec "$NATIVE_CLANG" "$@"
   const api = read(tmp + '/wave.h')
     .split('\n')
     .filter((line) =>
-      /^extern \w+ (wave_(open|close|gpu_step|ribbon|vertex_shader|fragment_shader)|shell_(input|layout|tokens|rain|dash)|game_step|bloom_frame)\(/.test(
+      /^extern \w+ (wave_(open|close|gpu_step|ribbon|strip|vertex_shader|fragment_shader)|shell_(input|layout|tokens|rain|dash)|game_step|bloom_frame)\(/.test(
         line,
       ),
     )
-  if (api.length !== 13) throw Error('Incomplete wave API in generated header')
+  if (api.length !== 14) throw Error('Incomplete wave API in generated header')
   writeFileSync(
     tmp + '/blood_wave.h',
     '#pragma once\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n' +

@@ -32,6 +32,7 @@ After the native desktop boots successfully, [check the boot record](standalone.
 After standalone pairing, open **Bridge.command** or run `sh scripts/menu.sh` on macOS 14 or later with Apple’s Command Line Tools installed. This builds and opens `~/Applications/Dash Bridge.app`. Reopen **Dash Bridge** from Spotlight. Keep the project folder in place. The app uses the Python and ADB paths from setup. Quit and rerun **Bridge.command** after changing those tools. Remove the old app first if you move the project.
 
 - Hover over the **//** icon or click it to see **Connected via Bluetooth**, **Connected via USB** or **Waiting for Car Thing**. macOS may request Bluetooth or Automation access. If needed, allow Bluetooth for Dash Bridge and choose **Restart Bridge**.
+- **Cast Video…** queues a [direct video link](video.md) for playback on the paired device.
 - **Open Mirror** starts a [read-only view](video.md) of the paired screen over USB. **Show Mirror** brings an existing window forward.
 - For live agents and media, install [Blood and its dependencies](../README.md#start-the-browser-simulator) and run `blood build` before opening the app. If no Blood host is running, Dash Bridge starts the local build with agent telemetry, Ghostty, Mac and Spotify controls enabled. An existing host keeps its settings.
 - If a terminal or login item already runs the bridge, the menu follows that connection. Quitting leaves independently started processes running. Opening the app does not change [login settings](autoboot.md).

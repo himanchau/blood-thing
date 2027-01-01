@@ -147,7 +147,10 @@ unsigned hint_color(const Deck *d, unsigned rgb) {
   }
   return color;
 }
+#include "../apps/video/player.h"
+
 static void stop_video(Deck *d) {
+  cast_free(d);
   d->mirror = d->video_bytes = d->video_total = 0;
   d->video_pixels = NULL;
 }
@@ -265,7 +268,7 @@ static int video_packet(Deck *d, char *p) {
   static int (*info)(const unsigned char *, size_t, int *, int *);
   static unsigned char *(*decode)(const unsigned char *, size_t, unsigned char *, size_t, int);
   int offset = number(&p), size = number(&p);
-  if (!p || offset < 0 || size < 32 || size > 87384 || (size & 3) ||
+  if (!p || offset < 0 || size < (d->cast ? 4 : 32) || size > 87384 || (size & 3) ||
       offset >= size || (offset % 3072)) return 0;
   int chunk = (int)strlen(p);
   if (chunk != (size-offset > 3072 ? 3072 : size-offset)) return 0;
@@ -285,6 +288,8 @@ static int video_packet(Deck *d, char *p) {
     if (!pad2) compressed[d->video_bytes++] = (c<<6)|e;
   }
   if (offset+chunk != size) return 1;
+  d->video_total=0;
+  if (d->cast) return cast_append(d,compressed,d->video_bytes);
   if (memcmp(compressed,"RIFF",4) || memcmp(compressed+8,"WEBPVP8 ",8)) return 0;
   if (!lib) {
     lib = dlopen("libwebp.so.7", RTLD_LAZY | RTLD_LOCAL);
@@ -428,10 +433,22 @@ int record(Deck *d, char *p) {
       clear_remote(d);
     return 1;
   }
-  if (!strcmp(tag, "V") || !strcmp(tag, "VEND")) {
+  if (!strcmp(tag,"VSTART") || !strcmp(tag,"VEOF") || !strcmp(tag, "V") || !strcmp(tag, "VEND")) {
     if (!d->mirror || !d->connected || !d->live || d->menu || d->settings ||
         strcmp(d->db->apps[d->active].id, "video")) return 1;
-    if (tag[1]) {
+    if (!strcmp(tag,"VSTART")) {
+      int fps=number(&p);
+      if (p || d->mirror!=1 || !cast_start(d,fps)) {
+        stop_video(d);
+        deck_send(d,"MIRROR\tSTOP\n");
+        notify(d,"Video decoder unavailable");
+      }
+    } else if (!strcmp(tag,"VEOF")) {
+      if (d->cast && d->cast->count) {
+        d->cast->eof=1;
+        if (d->cast->next==d->cast->count) notify(d,"Press to replay");
+      }
+    } else if (tag[1]) {
       stop_video(d);
       notify(d, part(&p));
     } else if (!video_packet(d,p)) {
@@ -734,12 +751,16 @@ void gesture(Deck *d, struct input_action e) {
   }
   if (d->live && d->connected) {
     if (!strcmp(app->id, "video") && !strcmp(c->id,"media")) {
+      if (d->cast && (e.kind==INPUT_PRESS || e.kind==INPUT_TURN || e.kind==INPUT_HOLD)) {
+        cast_control(d,e.kind==INPUT_TURN ? -((e.value>0)-(e.value<0)) : 0);
+        return;
+      }
       if (e.kind == INPUT_PRESS && d->mirror != 2) {
         if (!d->mirror) {
           d->mirror = 1;
-          deck_send(d,"MIRROR\tSTART\n");
+          deck_send(d,"CAST\tSTART\n");
           notify(d,"Connecting to video…");
-        } else notify(d,"Check the window picker on Mac");
+        } else notify(d,"Waiting for video…");
         return;
       }
       if (e.kind == INPUT_HOLD) code = 2;
@@ -823,6 +844,11 @@ void tick(Deck *d, double now) {
   // Keep the rain moving in small steps without running standby at 60 Hz.
   if (clock_face && (int64_t)(now * 20) != (int64_t)(d->now * 20)) d->dirty = 1;
   d->now = now;
+  if (!cast_tick(d)) {
+    stop_video(d);
+    deck_send(d,"MIRROR\tSTOP\n");
+    notify(d,"Cannot decode video");
+  }
   if (!clock_face || d->dash) eyes(d);
   if (d->dash) {
     if (!d->menu || d->settings || now >= 1.05 + d->intro_delay * .001) d->intro = 0;

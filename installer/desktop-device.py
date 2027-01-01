@@ -180,8 +180,18 @@ COMPOSITOR = Path("/etc/init.d/S51Weston")
 COMPOSITOR_SHA = "e679c0b71bc1220ed3eb6c58bddb6c850ee5706b05cc8786ba9a670c4c537341"
 EGL_CONFIG = Path("/etc/meson_egl.conf")
 WESTON_LINE = b'         echo "Starting weston..."'
-GUARD = b"""         # Shift may have started Weston while udev was settling.
+LEGACY_GUARD = b"""         # Shift may have started Weston while udev was settling.
          if [ -e /run/shift-weston ] && pidof weston >/dev/null; then
+             exit 0
+         fi
+"""
+# Launch Weston only for older releases, compatibility installs or recovery.
+GUARD = LEGACY_GUARD + b"""         # DASH_KMS_GUARD
+         if [ -f /etc/supervisor.d/blood-thing-native.conf ] &&
+            [ -f /etc/supervisor.d/blood-thing.conf ] &&
+            [ -x /var/blood-thing/current/blood-thing ] &&
+            [ ! -e /run/dash-wayland ] &&
+            grep -q '^DASH_KMS=1$' /var/blood-thing/current/standalone-service.sh; then
              exit 0
          fi
 """
@@ -218,13 +228,14 @@ exit 0
 
 
 def early_images(current):
-    original = current.replace(GUARD, b"")
+    original = current.replace(GUARD, b"").replace(LEGACY_GUARD, b"")
     require(
         digest(original) == COMPOSITOR_SHA and original.count(WESTON_LINE) == 1,
         "Unsupported Weston init script",
     )
     fast = original.replace(WESTON_LINE, GUARD + WESTON_LINE)
-    require(current in (original, fast), "Unexpected Weston guard")
+    legacy = original.replace(WESTON_LINE, LEGACY_GUARD + WESTON_LINE)
+    require(current in (original, legacy, fast), "Unexpected Weston guard")
     return original, fast
 
 
@@ -244,7 +255,7 @@ def early_change(action, dry):
     if action == "early-status":
         print(
             "EARLY"
-            if hook and current == fast
+            if hook and current != original
             else "ORIGINAL"
             if not hook and current == original
             else "PARTIAL"
@@ -296,7 +307,7 @@ def early_change(action, dry):
                 replace(COMPOSITOR, desired, 0o755)
                 require(COMPOSITOR.read_bytes() == desired, "Weston readback failed")
                 os.sync()
-                if enable:
+                if enable and hook != EARLY:
                     replace(HOOK, EARLY, 0o755)
                     require(HOOK.read_bytes() == EARLY, "Early hook readback failed")
             except BaseException:

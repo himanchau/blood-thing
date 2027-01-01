@@ -142,6 +142,36 @@ static NSImage *eyes(void) {
         self.mirror.title = visible ? @"Show USB Mirror" : @"Open USB Mirror";
     self.mirror.enabled = !self.unpaired;
 }
+- (void)castVideo:(id)sender {
+    NSAlert *dialog = [NSAlert new];
+    dialog.messageText = @"Cast Video";
+    dialog.informativeText = @"Paste a direct HTTPS link to an MP4 or WebM clip. Press preset 2 and click the wheel within 15 minutes to play it. Up to 5 minutes, 128 MiB, video only.";
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,380,25)];
+    field.placeholderString = @"https://…/clip.mp4";
+    dialog.accessoryView = field;
+    [dialog addButtonWithTitle:@"Queue Video"];
+    [dialog addButtonWithTitle:@"Cancel"];
+    [dialog.window setInitialFirstResponder:field];
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([dialog runModal] != NSAlertFirstButtonReturn) return;
+    NSString *url = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSURLComponents *parts = [NSURLComponents componentsWithString:url];
+    NSData *data = [url dataUsingEncoding:NSASCIIStringEncoding];
+    NSURL *dir = [self.root URLByAppendingPathComponent:@".local"];
+    NSURL *dest = [dir URLByAppendingPathComponent:@"cast.url"];
+    NSURL *temp = [dir URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (![parts.scheme.lowercaseString isEqual:@"https"] || !parts.host.length || parts.user ||
+        !data.length || data.length > 4096 ||
+        ![files createFileAtPath:temp.path contents:data attributes:@{NSFilePosixPermissions:@0600}] ||
+        rename(temp.fileSystemRepresentation,dest.fileSystemRepresentation)) {
+        [files removeItemAtURL:temp error:nil];
+        NSAlert *error = [NSAlert new];
+        error.messageText = @"Could not queue the link";
+        error.informativeText = @"Use a direct HTTPS video link without embedded credentials.";
+        [error runModal];
+    }
+}
 - (void)showMirror:(id)sender {
     NSRunningApplication *app = [self openViewer];
     if (app) {
@@ -171,6 +201,15 @@ static NSImage *eyes(void) {
     for (NSString *key in @[@"MAC", @"AGENTS", @"GHOSTTY", @"SPOTIFY"])
         env[[@"BLOOD_THING_" stringByAppendingString:key]] = @"1";
     self.environment = env;
+    // Accessory apps have no default Edit menu for the URL field.
+    NSMenu *main = [NSMenu new];
+    NSMenuItem *edit = [main addItemWithTitle:@"Edit" action:nil keyEquivalent:@""];
+    edit.submenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [edit.submenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [edit.submenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit.submenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [edit.submenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSApp.mainMenu = main;
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     self.item.button.image = eyes();
     self.item.button.imagePosition = NSImageOnly;
@@ -184,6 +223,7 @@ static NSImage *eyes(void) {
     self.mirror = [self row:@"Open Mirror" symbol:@"rectangle.on.rectangle" action:@selector(showMirror:) key:@"m"];
     if (@available(macOS 14.4, *)) self.mirror.subtitle = @"Requires a USB data cable";
     else self.mirror.title = @"Open USB Mirror";
+    [self row:@"Cast Video…" symbol:@"play.rectangle" action:@selector(castVideo:) key:@""];
     self.restart = [self row:@"Restart Bridge" symbol:@"arrow.clockwise" action:@selector(restartBridge:) key:@""];
     [self.item.menu addItem:NSMenuItem.separatorItem];
     self.quit = [self row:@"Quit Dash Bridge" symbol:@"power" action:@selector(quitBridge:) key:@"q"];

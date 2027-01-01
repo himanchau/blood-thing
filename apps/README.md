@@ -5,7 +5,7 @@ Each folder has a typed Blood entry called `app.blood`. Start there to change th
 | App | ID | Where to look |
 | --- | --- | --- |
 | [Agents](agents/app.blood) | `relay` | [Claude and Codex telemetry](agents/telemetry.py), [terminal focus](agents/relay.py), [token grid](agents/renderer/tokens.blood) |
-| [Video](video/app.blood) | `video` | Mac media keys and [window mirroring](video/mirror.py) |
+| [Video](video/app.blood) | `video` | Mac media keys and [link casting](video/cast.py) with [on-device playback](video/player.h) |
 | [Switcher](switcher/app.blood) | `mac` | Focus, volume and mute. The [Mac helper](../scripts/mac.sh) also serves Video. |
 | [Spotify](spotify/app.blood) | `spotify` | [Desktop controls](spotify/spotify.js) and [cover art](spotify/artwork.py) |
 | [Stand-by](standby/app.blood) | `companion` | [Red rain](standby/renderer/standby.blood) and [browser view](standby/view.js) |

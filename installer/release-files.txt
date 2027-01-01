@@ -55,11 +55,13 @@ apps/standby/view.js
 apps/switcher/app.blood
 apps/switcher/icon.svg
 apps/video/app.blood
+apps/video/cast.py
 apps/video/icon.svg
 apps/video/mirror.m
 apps/video/mirror.mjs
 apps/video/mirror.py
 apps/video/mirror.sh
+apps/video/player.h
 blood-thing.json
 bridge/links.mjs
 bridge/native.mjs
@@ -176,6 +178,8 @@ native/graphics.h
 native/icons.h
 native/input.c
 native/input.h
+native/kms.c
+native/kms.h
 native/radio.c
 native/runtime.c
 native/standalone.h

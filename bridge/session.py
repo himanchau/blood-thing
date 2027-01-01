@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from apps.spotify.artwork import cover
 from apps.video.mirror import Mirror
+from apps.video.cast import Cast
 
 HOST_ERRORS = (
     OSError,
@@ -562,7 +563,8 @@ class Session:
                 self.stop_mirror()
             case ["MIRROR", "ACK"] if self.mirror:
                 self.mirror.ack()
-            case ["MIRROR", "START"] if (
+            case [source, "START"] if (
+                source in ("CAST", "MIRROR") and
                 self.active == "video"
                 and self.online
                 and self.latest
@@ -570,7 +572,7 @@ class Session:
                 and self.latest["item"]["id"] == "media"
             ):
                 self.stop_mirror()
-                self.mirror = Mirror(self.send, self.kind)
+                self.mirror = (Cast if source == "CAST" else Mirror)(self.send, self.kind)
             case ["CAP", "HINTS1"]:
                 self.hints = True
             case ["CAP", "MEDIA1"]:

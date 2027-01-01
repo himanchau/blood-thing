@@ -82,17 +82,19 @@ Only the in-memory catalog and settings update this way. Rebuild and reinstall s
 | Layer | Responsibility |
 | --- | --- |
 | [Blood shell](../renderer/shell.blood) and [token grid](../apps/agents/renderer/tokens.blood) | ARM input decisions, layout commands, animation geometry and wave shaders |
-| [Native runtime](../native/runtime.c) | Event loop, catalog state, evdev, Wayland, EGL, OpenGL ES, FreeType and HarfBuzz |
+| [Native runtime](../native/runtime.c) | Event loop, catalog state, evdev, [direct DRM/KMS scanout](../native/kms.c), Wayland fallback, EGL, OpenGL ES, FreeType and HarfBuzz |
 | [USB bridge](../bridge/session.py) | Validated records, host connectivity, inbox updates and allowlisted actions |
 | [Blood host](../server.blood) | App definitions, MCP queue, loopback API and optional macOS adapters |
 
-The [Mac launch command](../README.md#connect-a-mac) enables [Claude Code and Codex telemetry](relay.md), Ghostty, Mac and Spotify adapters. [Video](video.md) follows Now Playing and mirrors a Mac window on a wheel click. Only the visible app requests updates. Inbox and the clock continue in the background. New Blood apps start with local channels and built-in visuals. Custom native drawing requires a renderer change and rebuild. The ARM backend is experimental and pinned to Blood 0.0.28.
+The [Mac launch command](../README.md#connect-a-mac) enables [Claude Code and Codex telemetry](relay.md), Ghostty, Mac and Spotify adapters. [Video](video.md) follows Now Playing and plays a queued link on a wheel click. Only the visible app requests updates. Inbox and the clock continue in the background. New Blood apps start with local channels and built-in visuals. Custom native drawing requires a renderer change and rebuild. The ARM backend is experimental and pinned to Blood 0.0.28.
 
 ## Viewing the device on your Mac
 
-Open **View Dash.command** with the paired device connected over USB. The read-only viewer receives display frames independently of the active controls bridge. See [mirroring in either direction](video.md).
+Open **View Dash.command** with the paired device connected over USB. The read-only viewer receives display frames independently of the active controls bridge. See [casting and mirroring](video.md).
 
 ## Verification
+
+The standalone offscreen commands below use a Wayland session. On a device using [direct scanout](standalone.md#early-launcher), open the USB mirror to inspect the active frame instead.
 
 Run `npm test` for the host and bridge suite and `npm run test:native` for the Blood renderer and synthetic Linux input events. Neither needs a device. Run `python3 -I -B scripts/native.py --check` for a paired device. It draws each enabled screen and the menu in an offscreen EGL surface, runs navigation checks with a sample question and saves 800 × 480 captures in `.local/native-captures/`. It never grabs controls or sends a real answer. Test the physical controls separately.
 

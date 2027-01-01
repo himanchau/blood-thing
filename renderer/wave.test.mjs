@@ -103,6 +103,13 @@ test('ribbons preserve bounds, meet at the seams, and support live changes in co
         assert.ok(stream[i + 1] < stream[i + 4] && stream[i + 4] <= 94 * 64)
         assert.ok(stream[i + 2] > 0)
         if (i % 4320) assert.equal(stream[i + 1], stream[i - 2])
+        const z = Math.floor(i / 4320) / strands
+        const x = ((i % 4320) / 18 + 1) / 240
+        const expected = 47 + Math.sin(x * Math.PI) * (
+          23 * Math.sin(x * 11 + z * 3.3 - 1.5 * 1.6 + 2.1) +
+          11 * Math.cos(x * 19 - 1.5 * 2.1 - z * 5 + 2.1) +
+          9 * Math.sin(x * 6.28 + z * 2.2 + 1.5 * 0.8))
+        assert.ok(Math.abs(stream[i + 16] - expected * 64) <= 1.001)
       }
     }
     assert.throws(() => wave.ribbon(new Uint16Array(1), 0, 0, 129))

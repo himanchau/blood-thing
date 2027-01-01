@@ -20,6 +20,7 @@ execFileSync(
     '-I.local/native-build',
     'native/bench.c',
     'native/surface.c',
+    'native/kms.c',
     '-L.local/native-build',
     '-lwave',
     '-ldl',

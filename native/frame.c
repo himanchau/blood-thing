@@ -166,7 +166,7 @@ void frame(Deck *d, double fps) {
       s[11] = "Play / Pause";
   }
   if (d->live && !strcmp(app->id, "video")) {
-    s[5] = d->mirror ? "Select a window on Mac  ·  Back to cancel" : "Click to mirror  ·  Hold to play or pause";
+    s[5] = d->mirror ? "Loading video  ·  Back to cancel" : "Click to cast  ·  Hold for Mac playback";
     if (!d->mirror && !(c->flags & 64)) s[5] = "";
   }
   if (app->visual == 2)

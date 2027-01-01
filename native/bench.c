@@ -14,7 +14,6 @@ typedef unsigned U;
   X(const char *, GetString, (U)) \
   X(U, GetError, (void)) \
   X(U, CreateShader, (U)) \
-  X(void, ShaderSource, (U, int, const char *const *, const int *)) \
   X(void, CompileShader, (U)) \
   X(void, GetShaderiv, (U, U, int *)) \
   X(void, GetShaderInfoLog, (U, int, int *, char *)) \
@@ -35,10 +34,8 @@ typedef unsigned U;
   X(void, ClearColor, (float, float, float, float)) \
   X(void, Enable, (U)) \
   X(void, BlendFunc, (U, U)) \
-  X(void, Viewport, (int, int, int, int)) \
   X(void, Clear, (U)) \
   X(void, DrawArrays, (U, int, int)) \
-  X(void, ReadPixels, (int, int, int, int, U, U, void *)) \
   X(void, Finish, (void))
 // clang-format on
 #define DECL(type, name, args) static type(*gl##name) args;
@@ -79,7 +76,7 @@ static U shader(U kind, uint32_t (*copy)(uint8_t *, size_t)) {
   int len = (int)copy((uint8_t *)src, sizeof src), ok = 0;
   REQUIRE(len > 0 && len <= (int)sizeof src);
   U s = glCreateShader(kind);
-  glShaderSource(s, 1, &p, &len);
+  surface_source(s, kind == VERTEX, p, len);
   glCompileShader(s);
   glGetShaderiv(s, 0x8b81, &ok);
   if (!ok) {
@@ -114,21 +111,21 @@ static void setup(void) {
   glVertexAttribPointer(a, strands ? 3 : 2, UNSIGNED_SHORT, 0, 0, NULL);
   glEnableVertexAttribArray(a);
   glClearColor(11 / 255.f, 12 / 255.f, 14 / 255.f, 1);
-  glViewport(40, 142, WIDTH, HEIGHT);
+  surface_viewport(40, 142, WIDTH, HEIGHT);
   REQUIRE(glGetError() == 0);
 }
 static void render(double t) {
-  unsigned count = strands ? wave_ribbon(t, 0, strands, xy, values)
+  unsigned count = strands ? wave_strip(t, 0, strands, xy, values)
                            : wave_gpu_step(&model, 1, t, 0, xy, 1080);
-  REQUIRE(count == (strands ? strands * 1440 : 540));
+  REQUIRE(count == (strands ? strands * 484 - 2 : 540));
   glClear(COLOR_BUFFER_BIT);
-  glBufferSubData(ARRAY_BUFFER, 0, values * sizeof(uint16_t), xy);
-  glDrawArrays(TRIANGLES, 0, count);
+  glBufferSubData(ARRAY_BUFFER, 0, (strands ? count*3 : values) * sizeof(uint16_t), xy);
+  glDrawArrays(strands ? 5 : TRIANGLES, 0, count);
 }
 // Read back once before timing. Check every pixel, tolerating RGB565 rounding.
 static void verify(void) {
   static uint8_t rgba[WIDTH * HEIGHT * 4], mask[WIDTH * HEIGHT];
-  glReadPixels(40, 142, WIDTH, HEIGHT, 0x1908, 0x1401, rgba);
+  REQUIRE(surface_read(40, 142, WIDTH, HEIGHT, rgba));
   REQUIRE(glGetError() == 0);
   if (strands) {
     int lit = 0;
@@ -137,7 +134,7 @@ static void verify(void) {
         lit++;
     REQUIRE(lit > 100 && lit < WIDTH * HEIGHT);
     fprintf(stderr, "Ribbon %u strands, %d lit pixels, %u vertices\n", strands,
-            lit, strands * 1440);
+            lit, strands * 484 - 2);
     return;
   }
   int mismatches = 0;

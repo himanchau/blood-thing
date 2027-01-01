@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from apps.spotify.artwork import cover, pixels
+from apps.video.cast import frames, take_url
 from apps.video.mirror import packets, player_pid
 from bridge.session import (
     Session,
@@ -348,6 +349,49 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             count = len(self.sent)
             await asyncio.sleep(0.06)
             self.assertEqual(len(self.sent), count)
+
+    async def test_cast_requires_a_live_panel_and_cancels_on_cover(self):
+        with patch("bridge.session.Cast") as cast, patch("bridge.session.Mirror") as mirror:
+            self.session.receive("CAST\tSTART")
+            cast.assert_not_called()
+            self.reply["read"] = frame("video", "media")
+            await self.open("video")
+            self.session.receive("CAST\tSTART\thttps://example.com/")
+            cast.assert_not_called()
+            self.session.receive("CAST\tSTART")
+            cast.assert_called_once()
+            mirror.assert_not_called()
+            self.session.receive("MIRROR\tACK")
+            cast.return_value.ack.assert_called_once()
+            self.session.receive("COVER")
+            cast.return_value.stop.assert_called_once()
+
+    async def test_one_use_local_url_and_bounded_ivf_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cast.url"
+            for link in ("file:///tmp/x", "https://user@host/path", "https://host/\noption"):
+                path.write_text(link)
+                path.chmod(0o600)
+                with self.assertRaises(ValueError):
+                    take_url(path)
+            url = "https://example.com/test.mp4?time=2"
+            path.write_text(url)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                take_url(path)
+            path.chmod(0o600)
+            self.assertEqual(take_url(path), url)
+            self.assertFalse(path.exists())
+        for size in (3, 4, 65536):
+            r = asyncio.StreamReader()
+            r.feed_data(b"DKIF" + bytes(4) + b"VP80" + bytes(20)
+                        + struct.pack("<IQ", size, 0) + b"abc")
+            r.feed_eof()
+            if size == 3:
+                self.assertEqual([f async for f in frames(r)], [b"abc"])
+            else:
+                with self.assertRaises((ValueError, asyncio.IncompleteReadError)):
+                    await anext(frames(r))
 
     async def test_video_capture_requires_live_physical_request_and_stops(self):
         with patch("bridge.session.Mirror") as mirror:

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Native mode goes straight to Weston. Compatibility mode keeps the desktop.
+# Direct scanout is enabled only with the matching S51 startup guard.
+DASH_KMS=1
 set -eu
 umask 077
 ulimit -c 0
@@ -65,6 +66,12 @@ if [ -f /etc/supervisor.d/blood-thing-native.conf ]; then
             d55dc82c7374dd5e7dbfe145b670c849edbde9ecc5c7f0430d01243405adf03c) export BLOOD_THING_DASH=1 ;;
         esac
     fi
+fi
+direct=0
+if [ "$native" = 1 ] && [ "$DASH_KMS" = 1 ] && [ ! -e /run/dash-wayland ] &&
+   grep -q DASH_KMS_GUARD /etc/init.d/S51Weston && ! pidof weston >/dev/null; then
+    direct=1
+    export DASH_DISPLAY=kms
 fi
 export XDG_RUNTIME_DIR=/run/wayland WAYLAND_DISPLAY=wayland-0 LD_LIBRARY_PATH=.
 if [ "$early" = 1 ]; then
@@ -138,13 +145,12 @@ if [ "$native" = 1 ] && [ -f /run/shift-early.pid ]; then
     fi
 fi
 
-# The native desktop needs only Weston. Compatibility mode waits for the
-# browser to map its window first so it cannot cover the native surface.
+# A direct launch has no Wayland socket. Compatibility mode also waits for Chromium.
 interval=1
 limit=25
 if [ "$native" = 1 ]; then interval=0.05; limit=500; fi
 n=0
-while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { [ "$native" = 0 ] && ! pidof chrome >/dev/null; }; do
+while [ "$direct" = 0 ] && { [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { [ "$native" = 0 ] && ! pidof chrome >/dev/null; }; }; do
     if [ "$n" -ge "$limit" ]; then
         [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || exit 1
         break
@@ -155,7 +161,7 @@ done
 if [ "$native" = 0 ]; then sleep 5; fi
 if [ -z "$adopted" ] && pidof blood-thing >/dev/null; then exit 0; fi
 
-# Native controls only need Weston. Let the controller warm up in parallel.
+# Let the radio warm up in parallel.
 launch_ui() {
     ./blood-thing --standalone &
     ui=$!
@@ -225,4 +231,25 @@ else
     wait "$ui" || result=$?
 fi
 ui=
+# The early UI holds a lock instead of reporting an exit code. In native
+# mode it has no normal exit gesture. An unexpected release also recovers.
+if [ "$direct" = 1 ] && { [ "$result" != 0 ] || [ -n "$adopted" ]; }; then
+    echo "Direct display exited. Restoring Wayland for this boot."
+    : > /run/dash-wayland
+    unset DASH_DISPLAY
+    if ! pidof weston >/dev/null; then
+        (unset WAYLAND_DISPLAY LD_LIBRARY_PATH; /etc/init.d/S51Weston start)
+    fi
+    n=0
+    while ! pidof weston >/dev/null || [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
+        [ "$n" -lt 100 ] || exit 1
+        sleep 0.05
+        n=$((n+1))
+    done
+    export SHIFT_EARLY=1
+    launch_ui
+    result=0
+    wait "$ui" || result=$?
+    ui=
+fi
 exit "$result"

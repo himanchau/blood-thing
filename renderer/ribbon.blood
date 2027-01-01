@@ -2,12 +2,22 @@ namespace relay
 
 // A stress scene for the same 720×94 viewport. Each strand is one continuous
 // ribbon with 240 segments. XY is in 1/64 pixels. Z is additive intensity.
-priv fn edge(x: f64, t: f64, layer: f64, phase: f64) -> f64 {
-    let taper = (x * 3.141592653589793).sin()
-    let sweep = (x * 11.0 + layer * 3.3 - t * 1.6 + phase).sin()
-    let twist = (x * 19.0 - t * 2.1 - layer * 5.0 + phase).cos()
-    let crest = (x * 6.28 + layer * 2.2 + t * 0.8).sin()
-    47.0 + taper * (23.0 * sweep + 11.0 * twist + 9.0 * crest)
+// Adjacent vertices advance by the same angle. Rotate a unit vector
+// instead of evaluating four trigonometric functions for every vertex.
+@derive(Copy)
+priv struct Phase {
+    priv s: f64
+    priv c: f64
+}
+
+priv fn phase_at(angle: f64) -> Phase {
+    Phase { s: angle.sin(), c: angle.cos() }
+}
+
+priv fn advance(mut wave: Phase, step: Phase) {
+    let next = wave.s * step.c + wave.c * step.s
+    wave.c = wave.c * step.c - wave.s * step.s
+    wave.s = next
 }
 
 priv fn vertex(mut out: [u16], at: u64, x: u16, y: u16, ink: u16) {
@@ -18,28 +28,68 @@ priv fn vertex(mut out: [u16], at: u64, x: u16, y: u16, ink: u16) {
 
 @export("wave_ribbon")
 pub fn wave_ribbon(seconds: f64, index: u32, strands: u32, mut out: [u16]) -> u32 {
+    ribbon(seconds, index, strands, false, mut out)
+}
+
+// Each strip has two vertices per edge. Repeat the two endpoints between
+// layers so a single draw call joins them without a visible triangle.
+@export("wave_strip")
+pub fn wave_strip(seconds: f64, index: u32, strands: u32, mut out: [u16]) -> u32 {
+    ribbon(seconds, index, strands, true, mut out)
+}
+
+priv fn ribbon(seconds: f64, index: u32, strands: u32, strip: bool, mut out: [u16]) -> u32 {
     if strands == 0 || strands > 128 { return 0u32 }
     let layers = strands.to_u64()
-    if out.len() < layers * 4320 { return 0u32 }
+    let count = if strip { strands * 484u32 - 2u32 } else { strands * 1440u32 }
+    if out.len() < count.to_u64() * 3 { return 0u32 }
     let phase = index.to_f64() * 0.7
+    let taper_step = phase_at(3.141592653589793 / 240.0)
+    let sweep_step = phase_at(11.0 / 240.0)
+    let twist_step = phase_at(19.0 / 240.0)
+    let crest_step = phase_at(6.28 / 240.0)
     for i in 0..layers {
         let z = i.to_f64() / layers.to_f64()
         let ink = (65535.0 * (0.048 + 0.62 * (-6.0 * z).exp())).to_u16()
         let thickness = (64.0 * (0.8 + 0.8 * (1.0 - z))).to_u16()
         let previous = 3008u16
+        let taper = phase_at(0.0)
+        let sweep = phase_at(z * 3.3 - seconds * 1.6 + phase)
+        let twist = phase_at(phase - seconds * 2.1 - z * 5.0)
+        let crest = phase_at(z * 2.2 + seconds * 0.8)
+        let start = i * 1452
+        if strip {
+            if i > 0 {
+                vertex(mut out, start - 6, 46080, 3008, ink)
+                vertex(mut out, start - 3, 0, 3008 + thickness, ink)
+            }
+            vertex(mut out, start, 0, 3008 + thickness, ink)
+            vertex(mut out, start + 3, 0, 3008, ink)
+        }
         for s in 0..240u64 {
             let x = (s * 192).to_u16()
             let right = x + 192u16
-            let y = (64.0 * edge((s + 1).to_f64() / 240.0, seconds, z, phase)).to_u16()
-            let j = (i * 240 + s) * 18
-            vertex(mut out, j, x, previous, ink)
-            vertex(mut out, j + 3, x, previous + thickness, ink)
-            vertex(mut out, j + 6, right, y + thickness, ink)
-            vertex(mut out, j + 9, x, previous, ink)
-            vertex(mut out, j + 12, right, y + thickness, ink)
-            vertex(mut out, j + 15, right, y, ink)
+            advance(mut taper, taper_step)
+            advance(mut sweep, sweep_step)
+            advance(mut twist, twist_step)
+            advance(mut crest, crest_step)
+            let value = 23.0 * sweep.s + 11.0 * twist.c + 9.0 * crest.s
+            let y = if s == 239 { 3008u16 } else { (64.0 * (47.0 + taper.s * value)).to_u16() }
+            if strip {
+                let j = start + (s + 1) * 6
+                vertex(mut out, j, right, y + thickness, ink)
+                vertex(mut out, j + 3, right, y, ink)
+            } else {
+                let j = (i * 240 + s) * 18
+                vertex(mut out, j, x, previous, ink)
+                vertex(mut out, j + 3, x, previous + thickness, ink)
+                vertex(mut out, j + 6, right, y + thickness, ink)
+                vertex(mut out, j + 9, x, previous, ink)
+                vertex(mut out, j + 12, right, y + thickness, ink)
+                vertex(mut out, j + 15, right, y, ink)
+            }
             previous = y
         }
     }
-    strands * 1440u32
+    count
 }

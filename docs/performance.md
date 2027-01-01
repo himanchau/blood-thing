@@ -4,6 +4,21 @@ One physical Car Thing running Thing Labs 8.9.2, connected over USB. Weston repo
 
 **The old scheduler explains the 20 FPS baseline.** Its 40 ms gate usually let just one draw through every three refreshes. Removing that gate accounts for nearly all of the difference on the ordinary waveform.
 
+## Direct display on the native desktop
+
+One software reboot with the shader cache populated submitted the grid **1.951 s** after Linux started. The kernel logged panel enable at 1.951 s and backlight on at 2.153 s. This single run does not establish a boot speedup. There was no Weston process or Wayland session. In a separate 16-second measurement of the launcher without a mirror, total CPU use was 0.78%. The Dash UI accounted for 21.72 MiB PSS. The three Weston processes had previously accounted for 27.92 MiB PSS together. Shared pages are apportioned differently once Weston exits, so that figure is not a measurement of the memory reclaimed.
+
+The new renderer submits the panel's rotated coordinates directly and waits for DRM page flips before reusing a buffer. Blood advances each ribbon by rotating a unit vector and generates triangle strips. At 128 strands that sends 61,950 vertices to the GPU, down from 184,320 for independent triangles, with the same 240 segments per strand. The original direct implementation ran at 30.77 FPS in a four-second stress trial.
+
+| Direct scanout workload | FPS | p95 frame gap |
+| --- | ---: | ---: |
+| 90 bars | 60.12 | 17.32 ms |
+| 16 strands | 60.12 | 16.84 ms |
+| 64 strands | 60.09 | 17.31 ms |
+| 128 strands | 49.60 | 27.31 ms |
+
+One seven-second trial per scene, with Weston and the main app stopped. The benchmark counts submitted swaps. The final flip can still be pending at the end of a trial. The panel refreshes at 60 Hz. The earlier Weston stress result below was faster at 128 strands. The builds, background load and presentation paths differed. These are synthetic workloads, not input latency measurements.
+
 ## Mac bridge migration
 
 The new Python helper used **57% less peak resident memory** on a synthetic agent refresh. Starting a fresh process cost an extra 14.7 ms. Dial turns use cached rows. The helper runs when refreshing agent data, outside the local turn handler.

@@ -18,7 +18,7 @@ execFileSync(
     '-Wextra',
     '-Werror',
     '-I.local/native-build',
-    ...['runtime', 'deck', 'games', 'input', 'frame', 'graphics', 'surface'].map(
+    ...['runtime', 'deck', 'games', 'input', 'frame', 'graphics', 'surface', 'kms'].map(
       (x) => 'native/' + x + '.c',
     ),
     '-L.local/native-build',

@@ -15,7 +15,6 @@ typedef unsigned U;
 #define API(X) \
   X(U, GetError, (void)) \
   X(U, CreateShader, (U)) \
-  X(void, ShaderSource, (U, int, const char *const *, const int *)) \
   X(void, CompileShader, (U)) \
   X(void, GetShaderiv, (U, U, int *)) \
   X(void, GetShaderInfoLog, (U, int, int *, char *)) \
@@ -36,10 +35,8 @@ typedef unsigned U;
   X(void, Enable, (U)) \
   X(void, BlendFuncSeparate, (U,U,U,U)) \
   X(void, BlendFunc, (U, U)) \
-  X(void, Viewport, (int, int, int, int)) \
   X(void, Clear, (U)) \
   X(void, DrawArrays, (U, int, int)) \
-  X(void, ReadPixels, (int, int, int, int, U, U, void *)) \
   X(void, BindAttribLocation, (U,U,const char *)) \
   X(void, DisableVertexAttribArray, (U)) \
   X(void, Disable, (U)) \
@@ -113,7 +110,7 @@ static U program(const char *vs, const char *fs) {
   for (int i = 0; i < 2; i++) {
     U s = glCreateShader(i ? 0x8b30 : 0x8b31);
     const char *source = i ? fs : vs;
-    glShaderSource(s, 1, &source, NULL);
+    surface_source(s, !i, source, -1);
     glCompileShader(s);
     int ok = 0;
     glGetShaderiv(s, 0x8b81, &ok);
@@ -145,7 +142,7 @@ static void flush_program(U shader) {
   if (!used)
     return;
   glUseProgram(shader);
-  glViewport(0, 0, W, H);
+  surface_viewport(0, 0, W, H);
   glEnable(BLEND);
   glBlendFuncSeparate(0x0302, 0x0303, 0, 1);
   glBindBuffer(BUFFER, buffers[0]);
@@ -260,11 +257,11 @@ void gfx_wave(int x, int y, int w, int h, U rgb, double seconds, U index,
     return;
   flush();
   U values = strands ? strands * 4320 : 1080;
-  U n = strands ? wave_ribbon(seconds, index, strands, xy, values)
+  U n = strands ? wave_strip(seconds, index, strands, xy, values)
                 : wave_gpu_step(&model, 1, seconds, index, xy, values);
-  if (n != (strands ? 1440 * strands : 540))
+  if (n != (strands ? 484 * strands - 2 : 540))
     return;
-  glViewport(x, H - y - h, w, h);
+  surface_viewport(x, H - y - h, w, h);
   glUseProgram(wave);
   glUniform3f(accent, (rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f,
               (rgb & 255) / 255.f);
@@ -274,10 +271,11 @@ void gfx_wave(int x, int y, int w, int h, U rgb, double seconds, U index,
   } else
     glDisable(BLEND);
   glBindBuffer(BUFFER, buffers[1]);
+  if (strands) values = n*3;
   glBufferSubData(BUFFER, 0, values * sizeof(*xy), xy);
   glDisableVertexAttribArray(1);
   glVertexAttribPointer(0, strands ? 3 : 2, USHORT, 0, 0, NULL);
-  glDrawArrays(TRIANGLES, 0, n);
+  glDrawArrays(strands ? 5 : TRIANGLES, 0, n);
 }
 
 // Closed orbital paths share the fixed-point ribbon shader. Precompute the
@@ -316,7 +314,7 @@ void gfx_orb(int x, int y, int size, U rgb, double seconds, int index) {
       }
     }
   }
-  glViewport(x, H - y - size, size, size);
+  surface_viewport(x, H - y - size, size, size);
   glUseProgram(wave);
   glUniform3f(accent, (rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f,
               (rgb & 255) / 255.f);
@@ -408,7 +406,7 @@ void gfx_dash(const int32_t pose[9], int cx, int cy, enum dash_mode mode, U rgb)
   size += (208-size)*pose[0]/1000;
   float turn = pose[1]*.001f;
   float a = pose[4]*.0062831853f + turn*(turn < 0 ? .105f : .052f);
-  glViewport(cx-size/2, H-cy-size/2, size, size);
+  surface_viewport(cx-size/2, H-cy-size/2, size, size);
   glUseProgram(dash_program);
   glUniform3f(dash_color, (rgb>>16&255)/255.f, (rgb>>8&255)/255.f, (rgb&255)/255.f);
   glUniform3f(dash_axis, cosf(a), sinf(a), 135.f/size);
@@ -449,7 +447,7 @@ void gfx_record(int x, int y, int size, U rgb, double seconds, int playing) {
   flush();
   static const float corners[] = {-1, -1, 1, -1, -1, 1, 1, 1};
   float t = playing ? (float)fmod(-seconds * 1.8, 6.28318530718) : 0;
-  glViewport(x, H - y - size, size, size);
+  surface_viewport(x, H - y - size, size, size);
   glUseProgram(vinyl);
   glUniform3f(label, (rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f,
               (rgb & 255) / 255.f);
@@ -786,7 +784,7 @@ static uint32_t checksum(uint32_t seed, const void *bytes, size_t len) {
 static uint32_t cache_key(const char *vs, const char *fs) {
   const unsigned char *(*name)(U) = surface_proc("glGetString");
   if (!name || !getenv("BLOOD_THING_NATIVE")) return 0;
-  uint32_t key = checksum(2166136261u, vs, strlen(vs) + 1);
+  uint32_t key = checksum(surface_rotated() ? 0x4b4d5301u : 2166136261u, vs, strlen(vs) + 1);
   key = checksum(key, fs, strlen(fs) + 1);
   for (U field = 0x1f00; field <= 0x1f02; field++) { // vendor, renderer, version
     const char *text = (const char *)name(field);
@@ -929,8 +927,7 @@ void gfx_close(void) {
   library = buffer = hb = ft = NULL;
 }
 int gfx_read(unsigned char *pixels) {
-  glReadPixels(0, 0, W, H, 0x1908, BYTE, pixels);
-  return !glGetError();
+  return surface_read(0, 0, W, H, pixels) && !glGetError();
 }
 int gfx_capture(const char *path) {
   if (!path)

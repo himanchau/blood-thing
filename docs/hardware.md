@@ -10,7 +10,7 @@ The default server listens on the IPv4 loopback interface. The optional LAN prev
 
 ## Agents
 
-For Ghostty and agent usage counters, see the [Agents guide](relay.md). [Video](video.md) uses Mac media controls and offers single-window sharing.
+For Ghostty and agent usage counters, see the [Agents guide](relay.md). [Video](video.md) uses Mac media controls and plays clips queued in Dash Bridge.
 
 From a project directory in **Apple Terminal**, start each agent in a separate tab with one of these commands. Substitute the local checkout path.
 

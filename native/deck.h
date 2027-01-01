@@ -38,6 +38,7 @@ typedef struct {
   int elapsed, duration;
   unsigned char cover[144 * 144 * 2];
   unsigned cover_used, cover_revision;
+  struct Cast *cast;
   int mirror, video_bytes, video_total, video_width, video_height;
   unsigned video_revision;
   const unsigned char *video_pixels;

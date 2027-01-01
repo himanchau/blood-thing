@@ -1,4 +1,5 @@
 #include "surface.h"
+#include "kms.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <poll.h>
@@ -28,7 +29,11 @@ static unsigned (*destroy_surface)(Handle, Handle),
     (*destroy_context)(Handle, Handle);
 static unsigned (*current)(Handle, Handle, Handle, Handle), (*error_code)(void);
 static Handle (*get_proc)(const char *);
-static int width, height;
+static void (*viewport)(int,int,int,int);
+static void (*read_pixels)(int,int,int,int,unsigned,unsigned,void *);
+static void (*shader_source)(unsigned,int,const char *const *,const int *);
+static int width, height, direct;
+int surface_rotated(void) { return direct; }
 
 static void global(Handle data, Handle reg, unsigned name, const char *iface,
                    unsigned version) {
@@ -190,8 +195,11 @@ int surface_open(int w, int h, int offscreen) {
     CLIENT_VERSION = 0x3098,
     END = 0x3038
   };
+  const char *backend = getenv("DASH_DISPLAY");
+  direct = backend && !strcmp(backend, "kms");
+  int native_window = direct || !offscreen;
   const int attrs[] = {SURFACE_TYPE,
-                       offscreen ? PBUFFER_BIT : WINDOW_BIT,
+                       native_window ? WINDOW_BIT : PBUFFER_BIT,
                        RENDERABLE_TYPE,
                        ES2_BIT,
                        RED_SIZE,
@@ -207,7 +215,7 @@ int surface_open(int w, int h, int offscreen) {
     return 0;
   width = w;
   height = h;
-  if (!offscreen) {
+  if (!direct && !offscreen) {
     wl = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_GLOBAL);
     CHECK(wl);
   }
@@ -215,7 +223,7 @@ int surface_open(int w, int h, int offscreen) {
   if (!mali)
     mali = dlopen("libwayland-egl.so", RTLD_NOW | RTLD_GLOBAL);
   CHECK(mali);
-  if (!offscreen && !open_window())
+  if (!direct && !offscreen && !open_window())
     goto fail;
   LOAD(mali, error_code, eglGetError);
   LOAD(mali, get_proc, eglGetProcAddress);
@@ -230,24 +238,49 @@ int surface_open(int w, int h, int offscreen) {
   LOAD(mali, destroy_context, eglDestroyContext);
   LOAD(mali, swap, eglSwapBuffers);
   LOAD(mali, interval, eglSwapInterval);
-  egl_display = get_display(display);
+  if (direct) {
+    CHECK(w == 800 && h == 480);
+    Handle dev = kms_open(mali, offscreen);
+    CHECK(dev);
+    Handle (*platform)(unsigned,Handle,const int *) = get_proc("eglGetPlatformDisplayEXT");
+    CHECK(platform);
+    egl_display = platform(0x31d7, dev, NULL); // EGL_PLATFORM_GBM_KHR
+    if (!egl_display) egl_display = get_display(dev);
+  } else egl_display = get_display(display);
   CHECK(egl_display);
   CHECK(initialize(egl_display, NULL, NULL));
   CHECK(bind_api(ES_API));
-  CHECK(choose(egl_display, attrs, &config, 1, &count) && count);
+  if (direct) {
+    Handle configs[128];
+    unsigned (*attr)(Handle,Handle,int,int *);
+    LOAD(mali, attr, eglGetConfigAttrib);
+    CHECK(choose(egl_display,attrs,configs,128,&count));
+    config = NULL;
+    for (int i=0; i<count; i++) {
+      int visual = 0, samples = 0;
+      if (attr(egl_display,configs[i],0x302e,&visual) && visual == DASH_XRGB8888 &&
+          attr(egl_display,configs[i],0x3031,&samples) && !samples) {
+        config = configs[i]; break;
+      }
+    }
+    CHECK(config);
+  } else CHECK(choose(egl_display, attrs, &config, 1, &count) && count);
   egl_context = context(egl_display, config, NULL, version);
   CHECK(egl_context);
-  if (offscreen) {
+  if (!native_window) {
     LOAD(mali, pbuffer, eglCreatePbufferSurface);
     egl_surface = pbuffer(egl_display, config, size);
   } else {
     LOAD(mali, onscreen, eglCreateWindowSurface);
-    egl_surface = onscreen(egl_display, config, window, NULL);
+    egl_surface = onscreen(egl_display, config, direct ? kms_window() : window, NULL);
   }
   CHECK(egl_surface &&
         current(egl_display, egl_surface, egl_surface, egl_context));
+  LOAD(mali, viewport, glViewport);
+  LOAD(mali, read_pixels, glReadPixels);
+  LOAD(mali, shader_source, glShaderSource);
   if (!offscreen)
-    interval(egl_display, 1);
+    interval(egl_display, direct ? 0 : 1);
   return 1;
 fail:
   surface_close();
@@ -264,10 +297,12 @@ void *surface_proc(const char *name) {
 int surface_swap(void) {
   if (!egl_surface)
     return 0;
+  if (direct && !kms_wait()) return 0;
   if (!swap(egl_display, egl_surface)) {
     report_error("eglSwapBuffers");
     return 0;
   }
+  if (direct) return kms_present();
   if (display) {
     if (pending(display) < 0)
       return 0;
@@ -289,6 +324,8 @@ void surface_close(void) {
       destroy_context(egl_display, egl_context);
     terminate(egl_display);
   }
+  if (direct) kms_close();
+  direct = 0;
   if (window)
     destroy_window(window);
   if (role)
@@ -315,4 +352,38 @@ void surface_close(void) {
     dlclose(wl);
   error_code = NULL;
   mali = wl = NULL;
+}
+
+// The panel is mounted sideways. Apply the same transform as Weston 90 in
+// clip space, avoiding a framebuffer-sized intermediate texture and blit.
+void surface_viewport(int x, int y, int w, int h) {
+  if (direct) viewport(y, width-x-w, h,w);
+  else viewport(x,y,w,h);
+}
+void surface_source(unsigned shader, int vertex, const char *source, int length) {
+  if (!direct || !vertex) {
+    shader_source(shader,1,&source,&length);
+    return;
+  }
+  const char *parts[] = {"#define main dash_vertex\n", source,
+    "\n#undef main\nvoid main(){dash_vertex();gl_Position.xy=vec2(gl_Position.y,-gl_Position.x);}"};
+  int lengths[] = {-1,length,-1};
+  shader_source(shader,3,parts,lengths);
+}
+
+int surface_read(int x, int y, int w, int h, unsigned char *pixels) {
+  if (x<0 || y<0 || w<=0 || h<=0 || w>width-x || h>height-y) return 0;
+  if (!direct) {
+    read_pixels(x,y,w,h,0x1908,0x1401,pixels);
+    return 1;
+  }
+  // Only screenshots and the optional USB mirror require this transform.
+  uint32_t *rotated = malloc((size_t)w*h*4);
+  if (!rotated) return 0;
+  read_pixels(y,width-x-w,h,w,0x1908,0x1401,rotated);
+  for (int row=0;row<h;row++)
+    for (int col=0;col<w;col++)
+      memcpy(pixels+4*(row*w+col),&rotated[(w-1-col)*h+row],4);
+  free(rotated);
+  return 1;
 }

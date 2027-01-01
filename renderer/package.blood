@@ -11,5 +11,5 @@ Package {
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.web", source: .Blood }
     ]
-    ffi: Ffi { symbols: ["wave_open", "wave_step", "wave_close", "wave_gpu_step", "wave_ribbon", "wave_vertex_shader", "wave_fragment_shader", "shell_input", "shell_layout", "shell_tokens", "shell_rain", "shell_dash", "game_step", "bloom_frame"] }
+    ffi: Ffi { symbols: ["wave_open", "wave_step", "wave_close", "wave_gpu_step", "wave_ribbon", "wave_strip", "wave_vertex_shader", "wave_fragment_shader", "shell_input", "shell_layout", "shell_tokens", "shell_rain", "shell_dash", "game_step", "bloom_frame"] }
 }

@@ -44,7 +44,7 @@ Press **1** to open [Agents](docs/relay.md). Turn through sessions to check the 
 ## Beyond agents
 
 - **Switch Mac apps.** Use the dial like ⌘Tab. Turn to browse running apps and press to bring one forward.
-- **Control playback.** Scrub a Spotify track or control the Mac’s current video. Click the wheel in Video to [bring a Mac window onto Car Thing](docs/video.md).
+- **Control playback.** Scrub a Spotify track or control the Mac’s current video. Queue a [video link](docs/video.md) in Dash Bridge and click the wheel to play the clip on Car Thing.
 - **Mirror the device.** [Dash Bridge](#connect-a-mac) shows the active connection in the Mac menu bar. Open the USB mirror there to see the actual display.
 - **Go standalone.** Press **•••** for the animated desk clock or play Snake, Orbit and Bloom with the wheel. These run on wall power with the Mac asleep.
 
@@ -120,7 +120,7 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
 | Preset | App | Controls |
 | --- | --- | --- |
 | 1 | [Agents](docs/relay.md) | Turn through Claude Code and Codex sessions, check activity, branch and usage, and press for details. On a Ghostty or registered Terminal row, press to focus. |
-| 2 | [Video](docs/video.md) | Click to mirror a Mac window. Click again for play/pause, turn for previous/next, press Back to stop sharing. |
+| 2 | [Video](docs/video.md) | Click to play a queued clip. Click again to pause, turn to seek and press Back to stop. Hold before casting to control the Mac player. |
 | 3 | Switcher | Turn through running Mac apps and click to focus. Hold for volume. On Volume, hold to mute and press to finish. |
 | 4 | Spotify | Press to start or resume, then press to play or pause. Turn to scrub five seconds per click. Hold to cycle through volume, track changes and scrubbing. Back returns to scrubbing. Previous and Next also work by touch. |
 | | Stand-by | A clock with falling red characters and an animated Dash when selected. Shows uptime until the clock is set. |
@@ -136,7 +136,7 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
 
 ### See the physical screen on your Mac
 
-Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about mirroring in either direction](docs/video.md).
+Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about casting and mirroring](docs/video.md).
 
 ### Connect a Mac
 
@@ -146,7 +146,7 @@ Hover over the **//** icon to check whether controls are on Bluetooth or USB. Cl
 
 **Terminal option.** After standalone setup, install Python 3.11+ and Blood. Run `sh scripts/mac-bridge.sh` from the checkout to start the bridge and a local Blood host with [local session telemetry](docs/relay.md), Ghostty, Mac and Spotify controls enabled. If a host is already running, its own environment takes precedence. Stop the earlier host before changing adapters. macOS may ask for Automation access. Keep the window open.
 
-For the portable bridge, start the host separately with `BLOOD_THING_AGENTS=1 BLOOD_THING_GHOSTTY=1 BLOOD_THING_MAC=1 BLOOD_THING_SPOTIFY=1 blood run`, then run `./install start` in another window. Omit unused flags. For [Video](docs/video.md) on macOS 14+, run `brew install media-control webp`. Switcher and window sharing use Apple’s Command Line Tools. Sign in to [Spotify Desktop](https://www.spotify.com/download/mac/) once. The dial launches the player and resumes an existing queue through the Mac. An empty queue may need an initial selection in Spotify. Album art comes from Spotify’s image CDN.
+For the portable bridge, start the host separately with `BLOOD_THING_AGENTS=1 BLOOD_THING_GHOSTTY=1 BLOOD_THING_MAC=1 BLOOD_THING_SPOTIFY=1 blood run`, then run `./install start` in another window. Omit unused flags. For [Video](docs/video.md) on macOS 14+, run `brew install media-control ffmpeg`. Casting requires an FFmpeg build with the libvpx VP8 encoder. Switcher and the menu app use Apple’s Command Line Tools. Sign in to [Spotify Desktop](https://www.spotify.com/download/mac/) once. The dial launches the player and resumes an existing queue through the Mac. An empty queue may need an initial selection in Spotify. Album art comes from Spotify’s image CDN.
 
 The games run locally on the native device. In the browser simulator their cards explain the physical controls.
 

@@ -211,7 +211,7 @@ static int run(Deck *deck, int early) {
     struct input_action e;
     moving |= deck->blink || deck->spinning;
     moving |= game_tick(deck);
-    int rc = input_next(moving || deck->dirty ? 0 : link.remaining ? 3 : 28, &e);
+    int rc = input_next(moving || deck->dirty ? 0 : deck->mirror ? 4 : link.remaining ? 3 : 28, &e);
     for (int i = 0; rc > 0 && i < 64; i++) {
       if (e.kind == INPUT_EXIT && !deck->native_only)
         exiting = 1;
