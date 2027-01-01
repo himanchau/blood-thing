@@ -10,7 +10,10 @@ pub fn app_agents() -> App {
     ] }
 }
 
-priv fn relay_run(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+priv fn relay_run(action: str, target: str = "") -> Option<str> needs { std.sys.Process, std.sys.Env } {
+    let python = std.sys.Env.var("DASH_PYTHON") ?? "python3"
+    let args: Vec<str> = ["/usr/bin/env", python, "-I", "-B", "apps/agents/relay.py", action.clone()]
+    if !target.is_empty() { args.push(target.clone()) }
     let command = std.sys.argv_command(args)
     command.stdout = std.sys.Stream.Capture
     std.sys.timeout(mut command, 2_000_000_000)
@@ -42,7 +45,7 @@ pub fn refresh_relay(mut app: App, cached_terminals: bool) -> bool needs { std.s
         // Apple events can stall for a second. When browsing an agent, keep
         // terminal rows in memory. A focus press always rechecks the full list.
         let mode = if cached_terminals { "agents" } else { "list" }
-        let raw = relay_run(["/usr/bin/env", "node", "apps/agents/relay.mjs", mode]) ?? return false
+        let raw = relay_run(mode) ?? return false
         let rows = std.json.decode<Vec<Channel>>(raw) ?? return false
         if cached_terminals {
             for item in app.channels {
@@ -62,9 +65,9 @@ pub fn refresh_relay(mut app: App, cached_terminals: bool) -> bool needs { std.s
     true
 }
 
-pub fn focus_relay(item: Channel) -> bool needs { std.sys.Process } {
+pub fn focus_relay(item: Channel) -> bool needs { std.sys.Process, std.sys.Env } {
     if !item.command { return false }
-    relay_run(["/usr/bin/env", "node", "apps/agents/relay.mjs", "focus", item.id.clone()]).is_some()
+    relay_run("focus", item.id).is_some()
 }
 
 test "Relay preserves a selected terminal by ID and rejects a vanished selection" {

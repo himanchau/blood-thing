@@ -55,7 +55,7 @@ def package():
             entry = zipfile.ZipInfo("blood-thing/" + name)
             entry.create_system = 3
             entry.external_attr = (
-                0o100755 if name == "install" or name.endswith(".command") else 0o100644
+                0o100755 if name in ("install", "system/boot/capture.sh", "system/boot/wasm-ld") or name.endswith(".command") else 0o100644
             ) << 16
             data = source.read_bytes()
             archive.writestr(

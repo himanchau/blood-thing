@@ -41,3 +41,4 @@ paired-device
 /docs/shift-hero.jpg
 /docs/dash-hero.jpg
 .ruff_cache/
+/system/boot/out/

@@ -2,7 +2,7 @@
 
 ## Send a Mac window to Car Thing
 
-On macOS 14 or later, install Apple’s Command Line Tools and run `brew install media-control webp`. Start Dash with `npm run mac`, or run the [local Blood host and portable bridge](../README.md#connect-a-mac) separately. Enable `BLOOD_THING_MAC=1` on the host.
+On macOS 14 or later, install Apple’s Command Line Tools and run `brew install media-control webp`. Start Dash with `sh scripts/mac-bridge.sh`, or run the [local Blood host and portable bridge](../README.md#connect-a-mac) separately. Enable `BLOOD_THING_MAC=1` on the host.
 
 1. Play a video on the Mac and press preset **2**. Video follows the system’s Now Playing session. You can leave the player in the background.
 2. **Click the wheel once** to mirror the picture. When macOS reports a video with a single eligible window and permits screen capture, Dash selects it automatically. Otherwise choose a window in the Mac sharing picker. A full-screen player works best because the whole window is visible.
@@ -25,6 +25,6 @@ These are capture settings. Throughput depends on the scene and connection. Blue
 
 ## See Car Thing on your Mac
 
-Connect the paired USB data cable. In [Dash Bridge](install.md#mac-menu-bar), choose **Open Mirror** or **Show Mirror**. You can also double-click **View Dash.command** or run `npm run mirror`. This read-only viewer shows the device’s actual 800 × 480 frames, including games, Settings, notifications and private app data. The Bluetooth control bridge can stay connected. Close the window to stop GPU readback. The viewer uses a separate local socket over ADB and opens no network port.
+Connect the paired USB data cable. In [Dash Bridge](install.md#mac-menu-bar), choose **Open Mirror** or **Show Mirror**. You can also double-click **View Dash.command** or run `sh scripts/view.sh`. This read-only viewer shows the device’s actual 800 × 480 frames, including games, Settings, notifications and private app data. The Bluetooth control bridge can stay connected. Close the window to stop GPU readback. The viewer uses a separate local socket over ADB and opens no network port.
 
 The [simulator](http://127.0.0.1:8174/device) is an independent interactive view of host data. It can send actions. Use the USB viewer when you want to watch the physical display.

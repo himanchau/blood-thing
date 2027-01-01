@@ -12,7 +12,7 @@ The 48 × 6 grid fills down each column, from left to right. A session reporting
 
 ## Claude Code and Codex
 
-Run `npm run mac` or enable `BLOOD_THING_AGENTS=1` on the loopback Blood host. Use Node with built-in `node:sqlite` support for Codex. Turn to browse agents. Press an agent to see exact token counts and press again to return. Terminal entries keep their focus shortcut. The Agents app refreshes about once a second while visible. Counts change when a provider writes a usage record.
+Run `sh scripts/mac-bridge.sh` or enable `BLOOD_THING_AGENTS=1` on the loopback Blood host. The Python adapter reads Codex’s local SQLite database in read-only mode. Turn to browse agents. Press an agent to see exact token counts and press again to return. Terminal entries keep their focus shortcut. The Agents app refreshes about once a second while visible. Counts change when a provider writes a usage record.
 
 - Codex shows up to eight recent, unarchived CLI or desktop threads from the past day. The context percentage divides the latest reported token count by the reported window. Total tokens include prior requests. Active means an update within two minutes when no explicit turn status is available. A visible start event without a later stop or completion keeps the task marked Working even during long quiet steps. A missing completion event can leave a stale status.
 - Claude Code shows up to twelve running sessions, including idle ones. Context counts the most recent request input, including cache reads and writes. A current cumulative snapshot supplies total tokens when available. Otherwise the middle figure shows the latest request plus response and the last figure shows output. A dash means the event or value was unavailable.
@@ -22,11 +22,11 @@ The helper reads local metadata in `~/.claude/sessions` and `~/.codex/state_5.sq
 
 ### Name a Codex project
 
-If you started Codex in a parent folder, have the agent run `node scripts/relay.mjs project "Dash"` from this checkout. Choose a label up to 18 characters. The Agents app will show that label and read this checkout’s current branch for that thread. The thread title stays separate. The mapping lives in `.local/projects/` on this Mac. Run `node scripts/relay.mjs project --clear` in the same thread to restore automatic detection.
+If you started Codex in a parent folder, have the agent run `python3 -I -B apps/agents/relay.py project "Dash"` from this checkout. Choose a label up to 18 characters. The Agents app will show that label and read this checkout’s current branch for that thread. The thread title stays separate. The mapping lives in `.local/projects/` on this Mac. Run `python3 -I -B apps/agents/relay.py project --clear` in the same thread to restore automatic detection.
 
 ## Ghostty
 
-Run the local Blood host from this checkout with Node.js 22 or newer on its search path. If the host is already running, restart it with the setting below. The linked device uses the same host as the simulator.
+Run the local Blood host from this checkout with Python 3.11 or newer on its search path. If the host is already running, restart it with the setting below. The linked device uses the same host as the simulator.
 
 ```sh
 BLOOD_THING_GHOSTTY=1 blood run
@@ -41,7 +41,7 @@ The Agents app needs a macOS [Ghostty AppleScript](https://ghostty.org/docs/feat
 Start an agent from its project directory in an Apple Terminal tab. Use one of `codex`, `claude` or `opencode` in the command below.
 
 ```sh
-node /absolute/path/to/blood-thing/scripts/agent.mjs codex
+python3 -I -B /absolute/path/to/blood-thing/apps/agents/agent.py codex
 ```
 
 The wrapper registers a private file under `.local/sessions` until the child exits. The helper checks that the registered PID still belongs to that TTY. This approach works without enabling Ghostty.
@@ -50,12 +50,12 @@ The wrapper registers a private file under `.local/sessions` until the child exi
 
 For a terminal row, use this separate integration. The helper reads one JSON object on standard input. Run it as a child of the matching agent on the same controlling terminal. It rejects a missing terminal, unrecognized parent process or missing counts. Only numeric counters, provider name, PID and timestamp are saved in `.local/relay` with owner-only access. A reading expires on screen after five minutes or when the matching process disappears. New readings replace the previous file for that terminal.
 
-- For [Claude Code status line](https://code.claude.com/docs/en/statusline) data, a status line command can run `node /absolute/path/to/blood-thing/scripts/relay.mjs meter claude`. It reads the reported context percentage and sums the reported input and output token counts. It also prints a compact status line. If you already have a status line, preserve its output and forward only the `context_window` object to this helper.
-- For a Codex integration, pass the current thread's [token usage notification](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json) to `node scripts/relay.mjs meter codex`. It displays cumulative tokens and computes context usage from the most recent token count and reported context limit when both are available.
-- For an [OpenCode plugin](https://opencode.ai/docs/plugins/), forward an assistant `message.updated` event to `node scripts/relay.mjs meter opencode`. Include only the event type, `properties.info.role` and `properties.info.tokens`. The Agents app shows the reported total, or sums the input, output, reasoning and cache counters when all are present. This event does not supply a context limit.
+- For [Claude Code status line](https://code.claude.com/docs/en/statusline) data, a status line command can run `python3 -I -B /absolute/path/to/blood-thing/apps/agents/relay.py meter claude`. It reads the reported context percentage and sums the reported input and output token counts. It also prints a compact status line. If you already have a status line, preserve its output and forward only the `context_window` object to this helper.
+- For a Codex integration, pass the current thread's [token usage notification](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json) to `python3 -I -B apps/agents/relay.py meter codex`. It displays cumulative tokens and computes context usage from the most recent token count and reported context limit when both are available.
+- For an [OpenCode plugin](https://opencode.ai/docs/plugins/), forward an assistant `message.updated` event to `python3 -I -B apps/agents/relay.py meter opencode`. Include only the event type, `properties.info.role` and `properties.info.tokens`. The Agents app shows the reported total, or sums the input, output, reasoning and cache counters when all are present. This event does not supply a context limit.
 
 The helper installs no hooks. A detached server or desktop client with no matching terminal parent cannot publish readings through this interface. The terminal meter does not read agent transcripts or command arguments. The Mac uses the working directory for local branch lookup and sends the folder name, branch, terminal metadata and available counters to the display. Project and branch names may contain private information. The offline catalog includes none of them.
 
 ## Development checks
 
-Run `node --test tests/relay.test.mjs tests/telemetry.test.mjs` and `blood test apps/agents/app.blood`. These checks use simulated terminal metadata and storage. To check a local integration manually, open two splits on different branches, select a split, then close it. A subsequent press must never focus a replacement by position.
+Run `python3 -I -B tests/test_agents.py` and `blood test apps/agents/app.blood`. These checks use simulated terminal metadata and storage. To check a local integration manually, open two splits on different branches, select a split, then close it. A subsequent press must never focus a replacement by position.

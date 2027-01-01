@@ -20,16 +20,7 @@ pub fn post_local<T: std.Json, R: std.Json>(path: str, role: str, event: T) -> O
 
 priv fn run_tool(name: str, source: str, args: ToolArgs) -> mcp.Tool.Result needs { http.Client, std.sys.Clock } {
     if args.wait_seconds > 20 { return mcp.Tool.Result.error("Maximum wait is 20 seconds.") }
-    let event = AgentRequest { action: name.clone(), source: source.clone(), prompt: args.prompt.clone(), choices: args.choices.clone(), id: args.id.clone() }
-    let reply = post_local<AgentRequest, Receipt>("/agent", "mcp", event) ?? return mcp.Tool.Result.error("Start blood-thing on port 8174 with Inbox enabled.")
-    if name == "ask" || name == "result" {
-        for _ in 0..(args.wait_seconds * 4) {
-            if reply.status != "pending" { break }
-            std.time.sleep(std.time.millis(250))
-            let check = AgentRequest { action: "result", source: source.clone(), id: reply.id.clone() }
-            reply = post_local<AgentRequest, Receipt>("/agent", "mcp", check) ?? break
-        }
-    }
+    let reply = request_receipt(name, source, args) ?? return mcp.Tool.Result.error("Start blood-thing on port 8174 with Inbox enabled.")
     if reply.status.starts_with("invalid") || reply.status == "busy" { return mcp.Tool.Result.error(reply.status) }
     mcp.Tool.Result.text(std.json.encode(reply))
 }
@@ -65,4 +56,63 @@ pub fn run_mcp(source: str) -> u8 needs { std.sys.Stdio, http.Client, std.sys.Cl
         mcp.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
         mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
     }
+}
+
+
+// The CLI and MCP use the same loopback endpoint and ticket ownership rules.
+priv fn request_receipt(name: str, source: str, args: ToolArgs) -> Option<Receipt> needs { http.Client, std.sys.Clock } {
+    let event = AgentRequest { action: name.clone(), source: source.clone(), prompt: args.prompt.clone(), choices: args.choices.clone(), id: args.id.clone() }
+    let reply = post_local<AgentRequest, Receipt>("/agent", "mcp", event) ?? return .None
+    if name == "ask" || name == "result" {
+        for _ in 0..(args.wait_seconds * 4) {
+            if reply.status != "pending" { break }
+            std.time.sleep(std.time.millis(250))
+            let check = AgentRequest { action: "result", source: source.clone(), id: reply.id.clone() }
+            reply = post_local<AgentRequest, Receipt>("/agent", "mcp", check) ?? break
+        }
+    }
+    .Some(reply)
+}
+
+pub fn dial_question(args: Vec<str>) -> u8 needs { std.sys.Stdio, http.Client, std.sys.Clock } fails { std.sys.IoError } {
+    if args.len() == 3 || args.len() > 6 {
+        std.sys.Stdio.eprintln("Use a message alone or add two to four choices.")
+        return 2
+    }
+    let source = if args.len() == 1 { "Dial check" } else { "Dash" }
+    let question = ToolArgs { prompt: args.get(1) ?? "Which control should we tune first?" }
+    if args.len() == 1 {
+        question.choices = ["Wheel sensitivity", "Dial press", "Preset buttons", "Back button"]
+    } else if args.len() > 2 {
+        for i in 2..args.len() { question.choices.push(args[i].clone()) }
+    }
+    let action = if question.choices.is_empty() { "show" } else { "ask" }
+    let .Some(reply) = request_receipt(action, source, question) else {
+        std.sys.Stdio.eprintln("Start Dash on port 8174 with Inbox enabled.")
+        return 1
+    }
+    if reply.status != "pending" {
+        std.sys.Stdio.eprintln(reply.status)
+        return 1
+    }
+    if action == "show" {
+        std.sys.Stdio.write_out("Card sent\n")?
+        return 0
+    }
+    std.sys.Stdio.write_out("Turn and press on the display or visit http://127.0.0.1:8174/device#inbox\n")?
+    let ticket = ToolArgs { id: reply.id.clone(), wait_seconds: 20 }
+    for _ in 0..6 {
+        let .Some(result) = request_receipt("result", source, ticket) else { break }
+        if result.status == "answered" {
+            std.sys.Stdio.write_out("Dial check · ${result.answer}\n")?
+            return 0
+        }
+        if result.status != "pending" {
+            std.sys.Stdio.eprintln(result.status)
+            return 1
+        }
+    }
+    let _ = request_receipt("cancel", source, ticket)
+    std.sys.Stdio.eprintln("No answer received.")
+    1
 }

@@ -91,7 +91,7 @@ Run `./install quiet-boot disable` to restore the original arguments and power c
 
 Run `./install start` on the paired computer. For automatic launch after desktop login, use `./install autoboot enable` with USB connected. The display works independently of that login item. Allow Bluetooth access when prompted by your operating system. The bridge keeps USB usable while negotiating Bluetooth. After the wireless session authenticates, it takes priority. If the radio link fails, the shell clears private host state and returns to the local catalog. A connected USB cable can carry the next session.
 
-Use `npm run native` from a [development checkout](native.md) to attach a live Blood host and watch app changes, or start the Blood host separately for the portable build. The command sends catalog changes to RAM. Persist a new local catalog by reviewing the public catalog entries, rebuilding with `npm run build:bundle` and reinstalling via `./install standalone enable`. Dial changes and host messages are never saved as part of this update.
+Use `npm run native:dev` from a [development checkout](native.md) to attach a live Blood host and watch app changes, or start the Blood host separately for the portable build. The command sends catalog changes to RAM. Persist a new local catalog by reviewing the public catalog entries, rebuilding with `npm run build:bundle` and reinstalling via `./install standalone enable`. Dial changes and host messages are never saved as part of this update.
 
 ## Manage and recover
 

@@ -22,7 +22,7 @@ pub fn refresh_local(mut app: App, opening: bool) -> bool needs { std.sys.Proces
     }
 }
 
-pub fn apply_local(app: App, output: Output) -> bool needs { std.sys.Process } {
+pub fn apply_local(app: App, output: Output) -> bool needs { std.sys.Process, std.sys.Env } {
     let item = app.channels[app.index]
     match app.menu.id {
         "mac" => apply_switcher(item, output),

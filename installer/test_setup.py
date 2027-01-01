@@ -57,10 +57,14 @@ class Wizard(unittest.TestCase):
             patch.object(s, "ask", side_effect=["", "cancel", "cancel"]),
         ):
             s.desktop_setup("adb", "ONE", "enable")
-            configure.assert_called_once_with("adb", "ONE", "enable", "dash", check=True)
+            configure.assert_called_once_with(
+                "adb", "ONE", "enable", "dash", check=True
+            )
             configure.reset_mock()
             s.desktop_setup("adb", "ONE", "enable", "shift")
-            configure.assert_called_once_with("adb", "ONE", "enable", "eyes", check=True)
+            configure.assert_called_once_with(
+                "adb", "ONE", "enable", "eyes", check=True
+            )
 
     def test_boot_marker_requires_confirmation_and_current_service(self):
         s.PAIRED.write_text("ONE")
@@ -106,20 +110,26 @@ class Wizard(unittest.TestCase):
         self.yes.side_effect = [True, False, True]
         with (
             patch.object(s.sys, "argv", ["install"]),
-            patch.object(s, "runtime", return_value=("node", "adb")),
+            patch.object(s, "runtime", return_value="adb"),
             patch.object(s, "find", return_value="ONE"),
             patch.object(s, "maintenance") as fw,
         ):
             s.main()
         fw.assert_not_called()
         self.assertEqual(s.paired(), "ONE")
-        self.assertEqual(self.run_step.call_args_list[0].args[2], "--check")
-        self.assertEqual(self.run_step.call_args_list[1].args[2], "enable")
+        self.assertEqual(
+            self.run_step.call_args_list[0].args,
+            (s.sys.executable, "-I", "-B", "scripts/native.py", "--check", "ONE"),
+        )
+        self.assertEqual(
+            self.run_step.call_args_list[1].args,
+            (s.sys.executable, "-I", "-B", "installer/autoboot.py", "enable", "ONE"),
+        )
 
     def test_bad_gpu_does_not_pair(self):
         self.run_step.side_effect = RuntimeError("GPU")
         with self.assertRaises(RuntimeError):
-            s.connect("node", "adb", "ONE", True)
+            s.connect("adb", "ONE", True)
         self.assertIsNone(s.paired())
 
     def test_backup_precedes_flash(self):
@@ -183,6 +193,56 @@ class Wizard(unittest.TestCase):
             self.assertEqual(
                 [a.args[0] for a in p.call_args_list], ["detect", "prepare", "detect"]
             )
+
+    def test_portable_runtime_only_requires_python_and_adb(self):
+        with (
+            patch.object(s, "available", return_value="/tools/adb") as tool,
+            patch.object(s, "install_tool") as download,
+        ):
+            self.assertEqual(s.runtime(), "/tools/adb")
+            tool.assert_called_once_with()
+            download.assert_not_called()
+            self.run_step.assert_not_called()
+
+    def test_changed_apps_fail_before_downloading_tools(self):
+        root = self.home / "bundle"
+        s.shutil.copytree(s.standalone.BUNDLE, root)
+        (root / "apps.json").write_text("[]")
+        with (
+            patch.object(s.standalone, "BUNDLE", root),
+            patch.object(s, "available") as tool,
+            self.assertRaisesRegex(RuntimeError, "checksum mismatch"),
+        ):
+            s.runtime()
+        tool.assert_not_called()
+
+    def test_removal_needs_no_bridge_or_adb(self):
+        s.PAIRED.write_text("ONE")
+        with (
+            patch.object(s.sys, "argv", ["install", "autoboot", "disable"]),
+            patch.object(s, "available") as tool,
+        ):
+            s.main()
+        tool.assert_not_called()
+        self.assertEqual(
+            self.run_step.call_args.args,
+            (s.sys.executable, "-I", "-B", "installer/autoboot.py", "disable", "ONE"),
+        )
+
+    def test_no_key_rotation_without_psk(self):
+        s.PAIRED.write_text("ONE")
+        with (
+            patch.object(s, "supports_bluetooth", return_value=False),
+            patch.object(
+                s.standalone,
+                "status",
+                return_value={"installed": True, "running": False},
+            ),
+            patch.object(s.wireless, "provision") as provision,
+            self.assertRaisesRegex(RuntimeError, "PSK"),
+        ):
+            s.persistent("adb", "ONE", "bluetooth", "enable")
+        provision.assert_not_called()
 
     def test_refuse_wrong_runtime_hash(self):
         reply = io.BytesIO(b"changed")

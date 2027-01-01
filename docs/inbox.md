@@ -1,10 +1,10 @@
 # Agent inbox
 
-The Blood host queues questions on this computer. A small badge appears in other apps. Open Inbox with **I**, via the app menu or at [the dedicated display](http://127.0.0.1:8174/device#inbox). An incoming card never focuses a terminal. Select an option with the dial, arrows or touch, then press the dial, Enter or Send. Switching apps leaves questions pending. The native macOS window opens with `npm run display`.
+The Blood host queues questions on this computer. A small badge appears in other apps. Open Inbox with **I**, via the app menu or at [the dedicated display](http://127.0.0.1:8174/device#inbox). An incoming card never focuses a terminal. Select an option with the dial, arrows or touch, then press the dial, Enter or Send. Switching apps leaves questions pending. The native macOS window opens with `./blood_thing display`.
 
 ## Connect an agent
 
-Run `npm start` from the checkout, or launch [Start.command](../Start.command) on a Mac. The default server listens on 127.0.0.1 port 8174. For a one-off check, run `npm run question` in another terminal. It submits a question with the real stdio MCP transport and waits up to two minutes.
+Run `blood run` from the checkout, or launch [Start.command](../Start.command) on a Mac. The default server listens on 127.0.0.1 port 8174. For a one-off check, run `./blood_thing question` in another terminal. The Blood CLI uses the same local ticket handler as MCP and waits up to two minutes.
 
 For a new installation, choose the relevant command from the checkout. These entries are user-wide and point at this build. Restart the client or open a new session after registration.
 
@@ -35,8 +35,8 @@ The host keeps up to 12 pending cards in arrival order and 128 total tickets in 
 Start **Start.command** on the Mac with your paired Car Thing connected, then use a separate terminal in the project folder. The first command sends a status card. The second waits for a dial response for up to two minutes.
 
 ```sh
-npm run send -- "Build complete"
-npm run send -- "What should I test next?" "Dial" "Presets" "Touch"
+./blood_thing question "Build complete"
+./blood_thing question "What should I test next?" "Dial" "Presets" "Touch"
 ```
 
 With the full USB deck running, save edits to `web/ui.js`, `web/index.html`, `web/style.css`, `web/embedded.css` or `apps/standby/view.js`. The bridge reloads the display on its next inbox poll and returns to the same app. A refresh resets the highlighted choice. Keep the USB connection up and experiment with the screen without flashing firmware. For changes to the on-device Blood waveform, run `npm run build:renderer` to trigger a screen reload. Changes to host Blood code still require a host build and restart. Restarting the host clears pending tickets.

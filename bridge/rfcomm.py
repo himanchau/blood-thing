@@ -1,4 +1,4 @@
-"""Single-address Bluetooth byte pipe on Linux and Windows. TLS runs in Node."""
+"""Single-address Bluetooth byte pipe on Linux and Windows. TLS runs in the host bridge."""
 
 import os
 import socket

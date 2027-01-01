@@ -1,7 +1,5 @@
-#!/bin/zsh
-set -e
-cd "${0:A:h}"
-if ! command -v node >/dev/null && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
-  source "$HOME/.nvm/nvm.sh"
-fi
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PATH="$HOME/.blood/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 exec /bin/sh scripts/menu.sh

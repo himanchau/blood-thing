@@ -57,8 +57,8 @@ test(
 
 test('the menu worker cannot start temporary displays or claim unpaired devices', async () => {
   const child = spawn(
-    process.execPath,
-    ['scripts/native.mjs', '--menu', 'other'],
+    'python3',
+    ['-I', '-B', 'scripts/native.py', '--menu', 'other'],
     {
       env: { ...process.env, BLOOD_THING_BUNDLE: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -79,7 +79,7 @@ test(
     const target = join(dir, 'Applications', 'Dash Bridge.app')
     const build = () =>
       execFileSync('/bin/sh', ['scripts/menu.sh', '--build-only'], {
-        env: { ...process.env, HOME: dir, ADB: process.execPath },
+        env: { ...process.env, HOME: dir, ADB: '/usr/bin/true' },
         stdio: 'pipe',
       })
     mkdirSync(target, { recursive: true })
@@ -95,6 +95,9 @@ test(
       }).trim()
     assert.equal(value('LSUIElement'), 'true')
     assert.equal(value('DashRoot'), process.cwd())
+    const python = value('DashPython')
+    assert.ok(python.startsWith('/'))
+    execFileSync(python, ['-I', '-B', '-c', 'import sys; assert sys.version_info >= (3,11)'])
     assert.equal(value('CFBundleIdentifier'), 'org.blood-thing.DashBridge')
     execFileSync('/usr/bin/codesign', ['--verify', '--strict', target])
   },

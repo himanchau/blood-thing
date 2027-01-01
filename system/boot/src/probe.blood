@@ -1,0 +1,34 @@
+namespace dash_init
+
+// The real app's state machine, driven by synthetic press, wheel and timer inputs.
+priv fn exercise() -> bool {
+    let state = [0i32; 484]
+    snake_game.step(0, 0, 0, mut state) == 0 &&
+    snake_game.step(2, 0, 0, mut state) == 1 &&
+    snake_game.step(1, 1, 0, mut state) == 1 &&
+    snake_game.step(0, 0, 225, mut state) == 1 && state[16] == 246 &&
+    snake_game.step(2, 0, 0, mut state) == 0 && state[0] == 3
+}
+
+@export("dash_probe")
+pub fn probe() -> i32 needs { Linux } {
+    if Linux.pid() <= 1 { return 10 }
+    if Linux.access(c"/isolated", 0) != 0 && (Linux.access(c"/proc/self/status", 0) != 0 ||
+       Linux.access(c"/dev/null", 0) != 0 ||
+       Linux.access(c"/sys/class", 0) != 0) { return 11 }
+    if Linux.access(c"/fail-once", 0) == 0 {
+        let made = Linux.mkdir(c"/run/tried", 448)
+        if made == 0 {
+            let _ = Linux.write(1, "Dash: injected app failure\n")
+            return 42
+        }
+        if made != -17 { return 13 }
+    }
+    if !exercise() { return 12 }
+    let _ = Linux.write(1, "Dash: Snake press, turn, tick, pause OK\n")
+    0
+}
+
+test "headless Snake accepts a clockwise turn" {
+    assert exercise()
+}

@@ -7,7 +7,7 @@ Use this guide only for the original Spotify Car Thing (Superbird). If your devi
 - Use a reliable data-capable USB cable, a direct USB port and stable power. Disconnect other Car Things and Amlogic devices. The recovery USB IDs are shared by multiple products. Confirm the physical device yourself.
 - Have space for a private backup of about 3.7 GB, the 307 MB download and temporary files for extraction and readback. The wizard checks for at least 6 GiB free at each of the backup and checkout locations. Allow 10 GB free as a working margin when they share a drive. Keep the backup off the device and out of source control.
 - Use a trusted checkout, Python 3.11 or newer with `venv` and `pip`, Git, libusb 1.0 and internet access. The installer uses its own environment under `.local/installer/`. It leaves system packages, driver configuration and USB permissions to you.
-- The application launcher needs Node.js 22 or newer and [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools). The wizard can fetch local copies for supported platforms. ADB works after an ADB-enabled firmware boots. A blank screen in recovery mode uses a separate USB protocol.
+- The application launcher needs Python 3.11+ and [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools). The wizard can fetch Platform Tools for supported platforms. ADB works after an ADB-enabled firmware boots. A blank screen in recovery mode uses a separate USB protocol.
 
 | Host | USB prerequisites |
 | --- | --- |

@@ -1,5 +1,5 @@
 // The launcher selects a single address provisioned over USB. This helper is
-// just a byte pipe. The Node bridge performs TLS before accepting any events.
+// just a byte pipe. The host bridge performs TLS before accepting any events.
 #import <Foundation/Foundation.h>
 #import <CoreBluetooth/CoreBluetooth.h>
 #import <IOBluetooth/IOBluetooth.h>

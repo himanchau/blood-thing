@@ -1,10 +1,12 @@
 """Guided installer. Firmware writes are always interactive, including recovery."""
 
 import argparse
+import json
 import os
 import re
 import secrets
 import shutil
+import ssl
 import subprocess as sp
 import sys
 import tempfile
@@ -146,27 +148,51 @@ def find(adb):
     return serial
 
 
+def verify_runtime():
+    # Fail before any device or network operation if the portable release is damaged.
+    sys.path.insert(0, str(ROOT))
+    try:
+        from bridge.session import pack_catalog
+    finally:
+        sys.path.pop(0)
+    bundle = standalone.check_bundle(include_apps=True)
+    try:
+        catalog = pack_catalog(
+            json.loads(bundle["apps.json"]),
+            json.loads((ROOT / "blood-thing.json").read_bytes()),
+        )
+        return len(catalog.ids)
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
+        raise RuntimeError(
+            "Check the app catalog and blood-thing.json settings."
+        ) from exc
+
+
 def runtime():
-    paths = {}
-    for name in ("node", "adb"):
-        path = available(name)
+    verify_runtime()
+    path = available()
+    if not path:
+        print("Review Google's SDK terms at https://developer.android.com/studio/terms")
+        if not yes(
+            "Accept those terms and download Android Platform Tools 37.0.3 locally?"
+        ):
+            raise RuntimeError("Install adb yourself and reopen the installer.")
+        install_tool()
+        path = available()
         if not path:
-            if name == "adb":
-                print(
-                    "Review Google's SDK terms at https://developer.android.com/studio/terms"
-                )
-                consent = "Accept those terms and download Android Platform Tools 37.0.3 locally?"
-            else:
-                consent = "Download Node.js 24.24.0 for this folder only?"
-            if not yes(consent):
-                raise RuntimeError(f"Install {name} yourself and reopen the installer.")
-            install_tool(name)
-            path = available(name)
-            if not path:
-                raise RuntimeError(f"Cannot run {name}. See docs/install.md.")
-        paths[name] = path
-    run(paths["node"], "installer/bundle.mjs")
-    return paths["node"], paths["adb"]
+            raise RuntimeError("Cannot run adb. See docs/install.md.")
+    return path
+
+
+def supports_bluetooth():
+    return getattr(ssl, "HAS_PSK", False) and hasattr(
+        ssl.SSLContext, "set_psk_client_callback"
+    )
+
+
+BLUETOOTH_HELP = (
+    "Bluetooth requires Python 3.13+ with OpenSSL PSK support. USB is still available."
+)
 
 
 def choose_backup():
@@ -304,10 +330,12 @@ def maintenance(action, root=None, archive=None):
     return True
 
 
-def auto(node, adb, action, serial):
+def auto(adb, action, serial):
     run(
-        node,
-        "installer/autoboot.mjs",
+        sys.executable,
+        "-I",
+        "-B",
+        "installer/autoboot.py",
         action,
         serial,
         env={**os.environ, "ADB": adb, "BLOOD_THING_BUNDLE": "1"},
@@ -491,6 +519,8 @@ def persistent(adb, serial, action, setting):
             return
         if setting != "enable":
             raise RuntimeError("Use bluetooth enable, disable or status.")
+        if not supports_bluetooth():
+            raise RuntimeError(BLUETOOTH_HELP)
         if not yes(
             "Provision this computer over USB? This replaces any existing Bluetooth key."
         ):
@@ -535,8 +565,14 @@ def persistent(adb, serial, action, setting):
     if ask("Type INSTALL to proceed.") != "INSTALL":
         print("Standalone installation cancelled.")
         return
-    pair = not state["bluetooth"] and yes(
-        "Enable encrypted Bluetooth with this computer using the USB connection?"
+    if not state["bluetooth"] and not supports_bluetooth():
+        print(BLUETOOTH_HELP)
+    pair = (
+        not state["bluetooth"]
+        and supports_bluetooth()
+        and yes(
+            "Enable encrypted Bluetooth with this computer using the USB connection?"
+        )
     )
     run_result = standalone.install(adb, serial)
     if not run_result["installed"]:
@@ -552,7 +588,7 @@ def persistent(adb, serial, action, setting):
     )
 
 
-def connect(node, adb, serial, setup):
+def connect(adb, serial, setup):
     previous = paired()
     if previous != serial:
         if previous:
@@ -561,10 +597,15 @@ def connect(node, adb, serial, setup):
             )
         if not yes("Trust and remember this Car Thing on this computer?"):
             return
-    env = {**os.environ, "ADB": adb, "BLOOD_THING_BUNDLE": "1"}
+    env = {
+        **os.environ,
+        "ADB": adb,
+        "DASH_PYTHON": sys.executable,
+        "BLOOD_THING_BUNDLE": "1",
+    }
     if setup or not previous:
         print("Checking the GPU and app screens without taking control…")
-        run(node, "scripts/native.mjs", "--check", serial, env=env)
+        run(sys.executable, "-I", "-B", "scripts/native.py", "--check", serial, env=env)
     if not previous:
         LOCAL.mkdir(mode=0o700, exist_ok=True)
         with PAIRED.open("x") as f:
@@ -581,10 +622,10 @@ def connect(node, adb, serial, setup):
             ):
                 desktop_setup(adb, serial, "enable")
     if setup and yes("Start the companion automatically after login on this computer?"):
-        auto(node, adb, "enable", serial)
+        auto(adb, "enable", serial)
         return
     if wireless.marked(serial):
-        run(node, "scripts/native.mjs", serial, env=env)
+        run(sys.executable, "-I", "-B", "scripts/native.py", serial, env=env)
         return
     running = run(
         adb,
@@ -601,7 +642,7 @@ def connect(node, adb, serial, setup):
     print(
         "Opening blood-thing. Leave this window open. Hold Back for 1.5 seconds to exit."
     )
-    run(node, "scripts/native.mjs", serial, env=env)
+    run(sys.executable, "-I", "-B", "scripts/native.py", serial, env=env)
 
 
 def main():
@@ -616,6 +657,10 @@ def main():
         choices=[
             "setup",
             "doctor",
+            "deck",
+            "ready",
+            "panel",
+            "usb",
             "start",
             "backup",
             "verify",
@@ -671,7 +716,7 @@ def main():
         parser.error("--backup is for firmware operations only")
     print("\nDash  •  Car Thing USB setup\n", flush=True)
     if act in ("desktop", "usb-start", "early-start", "quiet-boot", "boot-record"):
-        adb = available("adb")
+        adb = available()
         if not adb:
             raise RuntimeError("Set ADB to Android Platform Tools.")
         with exclusive():
@@ -695,21 +740,31 @@ def main():
             else:
                 desktop_setup(adb, find(adb), args.setting, args.logo)
         return
+    if act in ("deck", "ready", "panel", "usb"):
+        import deck
+
+        deck.start(
+            None if act == "panel" else available(),
+            paired() if act in ("usb", "deck") else None,
+            find,
+            act,
+        )
+        return
     if act == "doctor":
-        for name in ("node", "adb"):
-            tool = available(name)
-            print(name, "ready" if tool else "needs setup")
-            if name == "node" and tool:
-                run(tool, "installer/bundle.mjs")
-            if name == "adb" and tool:
-                unit = find(tool)
-                print(
-                    "Thing Labs 8.9.2 ready"
-                    if unit
-                    else "No supported Car Thing in normal ADB mode"
-                )
-                if unit and paired() and unit != paired():
-                    raise RuntimeError("Connected unit differs from pairing.")
+        print("Python", sys.version.split()[0], "ready")
+        print("Bluetooth TLS ready" if supports_bluetooth() else BLUETOOTH_HELP)
+        print(f"Portable ARM bundle verified · {verify_runtime()} apps")
+        tool = available()
+        print("adb", "ready" if tool else "needs setup")
+        if tool:
+            unit = find(tool)
+            print(
+                "Thing Labs 8.9.2 ready"
+                if unit
+                else "No supported Car Thing in normal ADB mode"
+            )
+            if unit and paired() and unit != paired():
+                raise RuntimeError("Connected unit differs from pairing.")
         print("Pairing saved" if paired() else "No saved pairing")
         print(
             "Firmware tools staged"
@@ -725,9 +780,9 @@ def main():
             maintenance(act, args.backup)
         return
     if act == "autoboot" and args.setting != "enable":
-        if not paired() or not available("node"):
-            raise RuntimeError("Need a paired device and Node.js.")
-        auto(available("node"), available("adb") or "adb", args.setting, paired())
+        if not paired():
+            raise RuntimeError("Need a paired device.")
+        auto("adb", args.setting, paired())
         return
     if act in ("standalone", "bluetooth") and args.setting in (
         "disable",
@@ -736,7 +791,7 @@ def main():
         "start",
         "stop",
     ):
-        adb = available("adb")
+        adb = available()
         if not adb:
             raise RuntimeError("Set ADB to the Android Platform Tools adb executable.")
         serial = find(adb)
@@ -746,14 +801,14 @@ def main():
             with exclusive():
                 persistent(adb, serial, act, args.setting)
         return
-    node, adb = runtime()
+    adb = runtime()
     if act == "autoboot":
         if not paired() or find(adb) != paired():
             raise RuntimeError("Connect your paired Car Thing first.")
-        auto(node, adb, args.setting, paired())
+        auto(adb, args.setting, paired())
         return
     if act == "start" and wireless.marked(paired()):
-        connect(node, adb, paired(), False)
+        connect(adb, paired(), False)
         return
     serial = find(adb)
     if act in ("standalone", "bluetooth"):
@@ -810,7 +865,7 @@ def main():
             )
     if not serial:
         raise RuntimeError("Connect a Car Thing running Thing Labs 8.9.2 via USB.")
-    connect(node, adb, serial, act != "start")
+    connect(adb, serial, act != "start")
 
 
 if __name__ == "__main__":

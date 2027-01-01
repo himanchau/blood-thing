@@ -13,13 +13,13 @@ Start.command
 View Dash.command
 adapters.blood
 apps/README.md
-apps/agents/agent.mjs
+apps/agents/agent.py
 apps/agents/app.blood
 apps/agents/icon.svg
-apps/agents/relay.mjs
+apps/agents/relay.py
 apps/agents/renderer/package.blood
 apps/agents/renderer/tokens.blood
-apps/agents/telemetry.mjs
+apps/agents/telemetry.py
 apps/bloom/app.blood
 apps/bloom/draw.h
 apps/bloom/icon.svg
@@ -31,7 +31,6 @@ apps/inbox/mcp.blood
 apps/inbox/panel.blood
 apps/inbox/panel.html
 apps/inbox/panel.js
-apps/inbox/question.mjs
 apps/inbox/tickets.blood
 apps/orbit/app.blood
 apps/orbit/draw.h
@@ -45,6 +44,7 @@ apps/snake/renderer/game.blood
 apps/snake/renderer/package.blood
 apps/spotify/app.blood
 apps/spotify/artwork.mjs
+apps/spotify/artwork.py
 apps/spotify/icon.svg
 apps/spotify/spotify.js
 apps/standby/app.blood
@@ -58,6 +58,7 @@ apps/video/app.blood
 apps/video/icon.svg
 apps/video/mirror.m
 apps/video/mirror.mjs
+apps/video/mirror.py
 apps/video/mirror.sh
 blood-thing.json
 bridge/links.mjs
@@ -65,6 +66,8 @@ bridge/native.mjs
 bridge/rfcomm.m
 bridge/rfcomm.plist
 bridge/rfcomm.py
+bridge/session.py
+bridge/transport.py
 catalog.blood
 display.blood
 docs/app-ideas.md
@@ -73,6 +76,7 @@ docs/autoboot.md
 docs/benchmarks/car-thing.json
 docs/benchmarks/early-boot.json
 docs/benchmarks/native-desktop.json
+docs/benchmarks/python-bridge.json
 docs/benchmarks/ribbon-0.png
 docs/benchmarks/ribbon-128.png
 docs/benchmarks/ribbon-16.png
@@ -103,7 +107,7 @@ docs/stock-boot.md
 docs/video.md
 extensions.blood
 install
-installer/autoboot.mjs
+installer/autoboot.py
 installer/boot_record.py
 installer/bundle.mjs
 installer/bundle/apps.json
@@ -112,6 +116,7 @@ installer/bundle/blood-thing
 installer/bundle/catalog.tsv
 installer/bundle/libwave.so
 installer/bundle/manifest.json
+installer/deck.py
 installer/desktop-device.py
 installer/desktop.py
 installer/firmware.py
@@ -143,7 +148,9 @@ installer/standalone-install.sh
 installer/standalone-service.sh
 installer/standalone.conf
 installer/standalone.py
+installer/test_autoboot.py
 installer/test_boot_record.py
+installer/test_deck.py
 installer/test_desktop.py
 installer/test_firmware.py
 installer/test_package_release.py
@@ -200,7 +207,6 @@ renderer/wave.js
 renderer/wave.test.mjs
 renderer/wave.wasm
 scaffold.blood
-scripts/agent.mjs
 scripts/bench-boot.mjs
 scripts/bench-display.mjs
 scripts/bench-native.mjs
@@ -216,7 +222,8 @@ scripts/check-apps.mjs
 scripts/deck.mjs
 scripts/device.mjs
 scripts/icons.mjs
-scripts/lan.mjs
+scripts/lan.py
+scripts/mac-bridge.sh
 scripts/mac.m
 scripts/mac.sh
 scripts/menu.m
@@ -224,9 +231,9 @@ scripts/menu.sh
 scripts/native-lease.mjs
 scripts/native-sources.mjs
 scripts/native.mjs
+scripts/native.py
 scripts/perf.mjs
 scripts/preview-host.mjs
-scripts/relay.mjs
 scripts/test-native.mjs
 scripts/test-radio.mjs
 scripts/view.m
@@ -234,6 +241,21 @@ scripts/view.sh
 sdk/README.md
 sdk/SKILL.md
 server.blood
+system/boot/README.md
+system/boot/arm.S
+system/boot/arm.py
+system/boot/build.sh
+system/boot/capture.sh
+system/boot/device.py
+system/boot/src/init.blood
+system/boot/src/package.blood
+system/boot/src/probe.blood
+system/boot/src/workspace.blood
+system/boot/test.sh
+system/boot/verify.py
+system/boot/vm/Dockerfile
+system/boot/vm/boot.sh
+system/boot/wasm-ld
 tests/apps-sdk.test.mjs
 tests/autoboot.test.mjs
 tests/bench-boot.test.mjs
@@ -254,6 +276,9 @@ tests/spotify.test.mjs
 tests/standalone.c
 tests/standalone.test.mjs
 tests/telemetry.test.mjs
+tests/test_agents.py
+tests/test_bridge.py
+tests/test_runtime.py
 tests/video.test.mjs
 web/embedded.css
 web/icons.js

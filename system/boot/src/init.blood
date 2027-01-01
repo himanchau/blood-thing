@@ -1,0 +1,111 @@
+namespace dash_init
+
+// The assembly boundary only marshals ARM Linux syscall arguments.
+pub extern service Linux {
+    fn pid() -> i32 = "sys_pid"
+    fn write(fd: i32, bytes: [u8]) -> i32 = "sys_write"
+    fn mount(source: std.ffi.CStr, path: std.ffi.CStr, fs: std.ffi.CStr, flags: i32) -> i32 = "sys_mount"
+    fn access(path: std.ffi.CStr, mode: i32) -> i32 = "sys_access"
+    fn mkdir(path: std.ffi.CStr, mode: i32) -> i32 = "sys_mkdir"
+    fn fork() -> i32 = "sys_fork"
+    fn exec(path: std.ffi.CStr) -> i32 = "sys_exec"
+    fn wait(pid: i32, mut status: i32) -> i32 = "sys_wait"
+    fn check(path: std.ffi.CStr, arg: std.ffi.CStr) -> i32 = "sys_check"
+    fn poweroff() -> i32 = "sys_poweroff"
+}
+
+priv fn log(bytes: [u8]) needs { Linux } {
+    let _ = Linux.write(1, bytes)
+}
+
+priv fn boot_filesystems() -> bool needs { Linux } {
+    // nosuid | nodev | noexec for pseudo-filesystems. Allow devices on /dev.
+    Linux.mount(c"proc", c"/proc", c"proc", 14) == 0 &&
+    Linux.mount(c"sysfs", c"/sys", c"sysfs", 14) == 0 &&
+    Linux.mount(c"devtmpfs", c"/dev", c"devtmpfs", 10) == 0 &&
+    Linux.mount(c"tmpfs", c"/run", c"tmpfs", 14) == 0
+}
+
+priv fn launch(device: bool) -> i32 needs { Linux } {
+    let child = Linux.fork()
+    if child == 0 {
+        if device {
+            let _ = Linux.check(c"./dash", c"--check")
+        } else {
+            let _ = Linux.exec(c"/bin/dash")
+        }
+        // Return to the child entry stub, which exits without running PID 1 cleanup.
+        return -127
+    }
+    child
+}
+
+priv fn retry(status: i32, count: i32) -> bool {
+    status != 0 && count < 3
+}
+
+@export("dash_init")
+pub fn start() -> i32 needs { Linux } {
+    if Linux.pid() != 1 || Linux.access(c"/dash-lab", 0) != 0 { return 125 }
+    log("Dash: Blood running as PID 1\n")
+    if boot_filesystems() {
+        log("Dash: proc sysfs devtmpfs tmpfs mounted\n")
+        let result = supervise(false)
+        if result == 127 { return 127 }
+
+    } else {
+        log("Dash: mount failed\n")
+    }
+    log("Dash: test shutdown\n")
+    Linux.poweroff()
+}
+
+test "no restart after a clean exit and at most two retries" {
+    assert !retry(0, 1)
+    assert retry(256, 1) && retry(11, 2)
+    assert !retry(32512, 3)
+}
+
+// On hardware the kernel has no PID namespace. Run this non-PID-1 entry in
+// a private staging directory. Never enter the mount or poweroff path.
+@export("dash_supervisor")
+pub fn supervise_check() -> i32 needs { Linux } {
+    if Linux.pid() <= 1 || Linux.access(c"./dash-lab", 0) != 0 { return 125 }
+    log("Dash: Blood supervisor online\n")
+    supervise(true)
+}
+
+priv fn supervise(device: bool) -> i32 needs { Linux } {
+    let count = 0i32
+    while count < 3 {
+        count += 1
+        let child = launch(device)
+        if child == -127 { return 127 }
+        if child < 0 {
+            log("Dash: fork error\n")
+            return 1
+        }
+        let status = 0i32
+        let pid = Linux.wait(-1, mut status)
+        // Retry EINTR and reap orphans before returning the tracked child.
+        while pid == -4 || (pid > 0 && pid != child) {
+            pid = Linux.wait(-1, mut status)
+        }
+        if pid != child {
+            log("Dash: wait error\n")
+            return 1
+        }
+        if status == 0 {
+            log("Dash: app reaped cleanly\n")
+            return 0
+        }
+        // wait4 encodes a normal exit in the high byte. 127 is reserved here.
+        if status == 127 * 256 { log("Dash: exec failed\n") }
+        if !retry(status, count) {
+            log("Dash: restart budget exhausted\n")
+            return 1
+        }
+        log("Dash: restarting app\n")
+    }
+    1
+}

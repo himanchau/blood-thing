@@ -87,7 +87,7 @@ pub fn show_screen(app: App, settings: Settings, note: str) -> Display {
     }
 }
 
-pub fn dispatch(mut app: App, event: Gesture, settings: Settings) -> str needs { std.sys.Process } {
+pub fn dispatch(mut app: App, event: Gesture, settings: Settings) -> str needs { std.sys.Process, std.sys.Env } {
     let current = app.channels[app.index]
     if event.action == "read" { return "" }
     if event.selected != current.id || event.live != app.live { return "Channels changed · Try again" }

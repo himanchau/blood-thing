@@ -8,7 +8,9 @@
 | Windows | Double-click **Install.cmd** or run `.\Install.cmd` in PowerShell |
 | Linux | Run `./install` from the extracted directory |
 
-Install [Python 3.11 or newer](https://www.python.org/downloads/) first. On macOS and Linux the launcher can also use an existing uv installation. The wizard offers a local copy of Node.js and Android Platform Tools if missing. It checks the pinned download digests. Platform Tools requires accepting [Google's terms](https://developer.android.com/studio/terms). To use your existing ADB, set `ADB` to its full path.
+Install [Python 3.11 or newer](https://www.python.org/downloads/) first. On macOS and Linux the launcher can also use an existing uv installation. The wizard offers a local copy of Android Platform Tools if missing. It checks the pinned download digests. Platform Tools requires accepting [Google's terms](https://developer.android.com/studio/terms). To use your existing ADB, set `ADB` to its full path.
+
+For wireless operation, use [Python 3.13+ with TLS-PSK support](radio.md#runtime-contract). USB works with Python 3.11+. If you previously installed the Node login helper, [refresh it once](autoboot.md#setup).
 
 ## Choose the right path
 
@@ -27,7 +29,7 @@ After the native desktop boots successfully, [check the boot record](standalone.
 
 ## Mac menu bar
 
-After standalone pairing, open **Bridge.command** or run `npm run menu` on macOS 14 or later with Apple’s Command Line Tools installed. This builds and opens `~/Applications/Dash Bridge.app`. Reopen **Dash Bridge** from Spotlight. Keep the project folder in place. The app uses the Node and ADB paths from setup. Quit and rerun **Bridge.command** after changing those tools. Remove the old app first if you move the project.
+After standalone pairing, open **Bridge.command** or run `sh scripts/menu.sh` on macOS 14 or later with Apple’s Command Line Tools installed. This builds and opens `~/Applications/Dash Bridge.app`. Reopen **Dash Bridge** from Spotlight. Keep the project folder in place. The app uses the Python and ADB paths from setup. Quit and rerun **Bridge.command** after changing those tools. Remove the old app first if you move the project.
 
 - Hover over the **//** icon or click it to see **Connected via Bluetooth**, **Connected via USB** or **Waiting for Car Thing**. macOS may request Bluetooth or Automation access. If needed, allow Bluetooth for Dash Bridge and choose **Restart Bridge**.
 - **Open Mirror** starts a [read-only view](video.md) of the paired screen over USB. **Show Mirror** brings an existing window forward.

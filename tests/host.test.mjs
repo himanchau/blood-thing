@@ -96,7 +96,7 @@ test('Blood preview limits public assets and rejects foreign origins and live in
     '/.local/custom.json',
     '/blood-thing.json',
     '/server.blood',
-    '/apps/agents/telemetry.mjs',
+    '/apps/agents/telemetry.py',
     '/apps/standby/view.js',
   ])
     assert.equal((await fetch(url + path)).status, 404)

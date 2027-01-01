@@ -27,7 +27,7 @@ static NSImage *eyes(void) {
 @property(strong) NSPipe *control;
 @property(strong) NSURL *root;
 @property(copy) NSDictionary *environment;
-@property(copy) NSString *node;
+@property(copy) NSString *python;
 @property BOOL restarting, unpaired, received, external;
 @end
 
@@ -71,8 +71,8 @@ static NSImage *eyes(void) {
     NSTask *task = [NSTask new];
     task.currentDirectoryURL = self.root;
     task.environment = self.environment;
-    task.executableURL = [NSURL fileURLWithPath:self.node];
-    task.arguments = @[@"scripts/native.mjs", @"--menu"];
+    task.executableURL = [NSURL fileURLWithPath:self.python];
+    task.arguments = @[@"-I", @"-B", @"-u", @"scripts/native.py", @"--menu"];
     NSPipe *output = [NSPipe pipe];
     self.control = [NSPipe pipe];
     task.standardInput = self.control;
@@ -160,12 +160,13 @@ static NSImage *eyes(void) {
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-    self.node = info[@"DashNode"];
+    self.python = info[@"DashPython"];
     self.root = [NSURL fileURLWithPath:info[@"DashRoot"] isDirectory:YES];
     NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
     env[@"PATH"] = [NSString stringWithFormat:@"%@:/opt/homebrew/bin:/usr/local/bin:%@",
-                    self.node.stringByDeletingLastPathComponent, env[@"PATH"] ?: @"/usr/bin:/bin"];
+                    self.python.stringByDeletingLastPathComponent, env[@"PATH"] ?: @"/usr/bin:/bin"];
     if ([info[@"DashADB"] length]) env[@"ADB"] = info[@"DashADB"];
+    env[@"DASH_PYTHON"] = self.python;
     env[@"BLOOD_THING_BUNDLE"] = @"1";
     for (NSString *key in @[@"MAC", @"AGENTS", @"GHOSTTY", @"SPOTIFY"])
         env[[@"BLOOD_THING_" stringByAppendingString:key]] = @"1";

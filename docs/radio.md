@@ -12,7 +12,9 @@ The cleartext private key is protected by filesystem permissions on each side. U
 
 ## Runtime contract
 
-[The device worker](../native/radio.c) expects Thing Labs 8.9.2 with an active Bluetooth controller, kernel RFCOMM and `libssl.so.1.1`. It starts only with a private `/var/blood-thing/bridge.key`. This must be a regular file owned by the service user, with one link, mode 0600 and exactly 32 raw random bytes. The [host connector](../bridge/links.mjs) uses the matching private `.local/radio.json` file. Keep both files out of shared archives and logs. A holder of the key can connect as the host.
+The Mac bridge needs Python 3.13 or newer with OpenSSL PSK support for Bluetooth. Check the selected interpreter with `"$(./install --print-python)" -c 'import ssl; print(getattr(ssl, "HAS_PSK", False))'`. If that prints False, USB still works. The bridge never downgrades the wireless link to plaintext.
+
+[The device worker](../native/radio.c) expects Thing Labs 8.9.2 with an active Bluetooth controller, kernel RFCOMM and `libssl.so.1.1`. It starts only with a private `/var/blood-thing/bridge.key`. This must be a regular file owned by the service user, with one link, mode 0600 and exactly 32 raw random bytes. The [host connector](../bridge/transport.py) uses the matching private `.local/radio.json` file. Keep both files out of shared archives and logs. A holder of the key can connect as the host.
 
 1. The worker negotiates TLS 1.2 using only `PSK-AES256-GCM-SHA384` and identity `blood-thing-v1`. The handshake deadline is five seconds. The fixed identity is public. The key authenticates both peers. This static PSK suite has no forward secrecy.
 2. After authentication the worker connects to `/tmp/blood-thing.sock`, verifies the local process owner and sends `HELLO\tBT\n`. The shell can reply `READY` followed by `OPEN`, or `BUSY` and close. The usual catalog and event stream then runs over TLS.

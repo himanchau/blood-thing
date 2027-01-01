@@ -39,8 +39,8 @@ Use a trusted device with authorized USB ADB and the [tested toolchain](performa
 ```sh
 blood pkg fetch
 npm run check:apps
-npm run native:check -- SERIAL
-npm run native -- SERIAL
+python3 -I -B scripts/native.py --check SERIAL
+npm run native:dev -- SERIAL
 ```
 
 The last two commands also accept a serial stored locally in `.local/paired-device`. On a paired Mac, double-click **Native.command** to start. Keep one session open. If USB power is lost, wait for the device to boot and start the session again. The browser deck has its own [Start.command workflow](hardware.md#full-deck-on-thing-labs-892).
@@ -62,14 +62,14 @@ The launcher builds stale targets, checks the firmware version and verifies the 
 
 Control hints fade after three seconds. Opening an app, turning the wheel, pressing a button or tapping the screen brings them back. Steering during a game leaves the board clear. Playback updates and agent refreshes keep their current status visible without restarting the hint timer.
 
-On the standalone deck, Settings is the last item in Apps. The shell maps list scrolling separately from numeric controls. Clockwise advances horizontal choices and raises volume and brightness with the standard dial setting. The device stores brightness, the Stand-by delay, dial direction and frame counter across restarts. See [Settings and startup](standalone.md#choose-a-startup-symbol) for the microphone activity indicator and brightness controls. Ctrl+C ends the computer session. A standalone shell continues locally. After 90 seconds of inactivity most apps switch to Stand-by. Turn to wake. Use `idleSeconds` in [blood-thing.json](../blood-thing.json) to change that timeout. Try `npm run question` in another terminal to test the [agent inbox](inbox.md).
+On the standalone deck, Settings is the last item in Apps. The shell maps list scrolling separately from numeric controls. Clockwise advances horizontal choices and raises volume and brightness with the standard dial setting. The device stores brightness, the Stand-by delay, dial direction and frame counter across restarts. See [Settings and startup](standalone.md#choose-a-startup-symbol) for the microphone activity indicator and brightness controls. Ctrl+C ends the computer session. A standalone shell continues locally. After 90 seconds of inactivity most apps switch to Stand-by. Turn to wake. Use `idleSeconds` in [blood-thing.json](../blood-thing.json) to change that timeout. Try `./blood_thing question` in another terminal to test the [agent inbox](inbox.md).
 
 ## App development
 
 Use the [SDK guide](../sdk/README.md) or give a coding agent the [app skill](../sdk/SKILL.md). Once the watcher is running, generate and check an app in a second terminal.
 
 ```sh
-npm run new-app -- my-app
+blood run -- new-app my-app
 npm run check:apps -- my-app
 ```
 
@@ -83,7 +83,7 @@ Only the in-memory catalog and settings update this way. Rebuild and reinstall s
 | --- | --- |
 | [Blood shell](../renderer/shell.blood) and [token grid](../apps/agents/renderer/tokens.blood) | ARM input decisions, layout commands, animation geometry and wave shaders |
 | [Native runtime](../native/runtime.c) | Event loop, catalog state, evdev, Wayland, EGL, OpenGL ES, FreeType and HarfBuzz |
-| [USB bridge](../bridge/native.mjs) | Validated records, host connectivity, inbox updates and allowlisted actions |
+| [USB bridge](../bridge/session.py) | Validated records, host connectivity, inbox updates and allowlisted actions |
 | [Blood host](../server.blood) | App definitions, MCP queue, loopback API and optional macOS adapters |
 
 The [Mac launch command](../README.md#connect-a-mac) enables [Claude Code and Codex telemetry](relay.md), Ghostty, Mac and Spotify adapters. [Video](video.md) follows Now Playing and mirrors a Mac window on a wheel click. Only the visible app requests updates. Inbox and the clock continue in the background. New Blood apps start with local channels and built-in visuals. Custom native drawing requires a renderer change and rebuild. The ARM backend is experimental and pinned to Blood 0.0.28.
@@ -94,8 +94,8 @@ Open **View Dash.command** with the paired device connected over USB. The read-o
 
 ## Verification
 
-Run `npm test` for the host and bridge suite and `npm run test:native` for the Blood renderer and synthetic Linux input events. Neither needs a device. Run `npm run native:check` for a paired device. It draws each enabled screen and the menu in an offscreen EGL surface, runs navigation checks with a sample question and saves 800 × 480 captures in `.local/native-captures/`. It never grabs controls or sends a real answer. Test the physical controls separately.
+Run `npm test` for the host and bridge suite and `npm run test:native` for the Blood renderer and synthetic Linux input events. Neither needs a device. Run `python3 -I -B scripts/native.py --check` for a paired device. It draws each enabled screen and the menu in an offscreen EGL surface, runs navigation checks with a sample question and saves 800 × 480 captures in `.local/native-captures/`. It never grabs controls or sends a real answer. Test the physical controls separately.
 
-For a live app screenshot, connect the paired USB cable and start the local Blood host. Run `npm run screenshot -- spotify` with ImageMagick installed. Add `--settled` after the app name to capture the screen after the hints have faded. The paired GPU renders the current host data offscreen at 800 × 480 without opening the app on the display or starting playback. You can also name `video`, `mac` or `relay`. PNGs in `.local/native-captures/` may include private media or project names. Review them before sharing.
+For a live app screenshot, connect the paired USB cable and start the local Blood host. Run `python3 -I -B scripts/native.py --snapshot spotify` with ImageMagick installed. Add `--settled` after the app name to capture the screen after the hints have faded. The paired GPU renders the current host data offscreen at 800 × 480 without opening the app on the display or starting playback. You can also name `video`, `mac` or `relay`. PNGs in `.local/native-captures/` may include private media or project names. Review them before sharing.
 
-For frame counts run `BLOOD_THING_PROFILE=1 npm run native`. Each RATE line reports swaps and elapsed seconds. The Agents app shows context blocks. Other apps using the signal visual can use `BLOOD_THING_STRANDS=0` for bars or 1–128 for the ribbon. Static screens skip unnecessary redraws. See [measurements and limits](performance.md).
+For frame counts run `BLOOD_THING_PROFILE=1 npm run native:dev`. Each RATE line reports swaps and elapsed seconds. The Agents app shows context blocks. Other apps using the signal visual can use `BLOOD_THING_STRANDS=0` for bars or 1–128 for the ribbon. Static screens skip unnecessary redraws. See [measurements and limits](performance.md).

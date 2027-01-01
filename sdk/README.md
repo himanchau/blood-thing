@@ -8,7 +8,7 @@ Run these commands from the repository root with Blood 0.0.28 and Node.js 22 or 
 
 ```sh
 blood pkg fetch
-npm run new-app -- my-app
+blood run -- new-app my-app
 ```
 
 The generator runs `./blood_thing new-app my-app`. It writes `apps/my-app/app.blood` and registers `app_my_app()` in [extensions.blood](../extensions.blood). Use a unique ID of up to 26 lowercase ASCII letters, digits and single internal hyphens. Start with a letter. Keep the four existing presets to add the app only to the menu.
@@ -35,24 +35,24 @@ npm run check:apps
 npm run check:apps -- my-app
 ```
 
-Both commands rebuild the host and check the whole catalog. The second also verifies that your app is installed and enabled. With an up-to-date binary, use `node scripts/check-apps.mjs my-app` directly. These checks need no hardware. Run `npm start` for the [browser simulator](http://127.0.0.1:8174/).
+Both commands rebuild the host and check the whole catalog. The second also verifies that your app is installed and enabled. With an up-to-date binary, use `node scripts/check-apps.mjs my-app` directly. These checks need no hardware. Run `blood run` for the [browser simulator](http://127.0.0.1:8174/).
 
 ## Iterate over USB
 
 Use a paired Car Thing with USB debugging already set up. See [hardware setup](../docs/hardware.md). The native build uses Zig and Clang to target ARM Linux.
 
 ```sh
-npm run native
+npm run native:dev
 ```
 
-To choose a specific device, use `npm run native -- SERIAL`. Leave the command running. Saving host code under `apps/<slug>/`, `extensions.blood`, `catalog.blood` or [blood-thing.json](../blood-thing.json) triggers a rebuild and sends the catalog over ADB. The shell applies a complete catalog at once, keeping the active app and selected channel when their IDs still exist. In-memory edits to levels can reset to fixture values.
+To choose a specific device, use `npm run native:dev -- SERIAL`. Leave the command running. Saving host code under `apps/<slug>/`, `extensions.blood`, `catalog.blood` or [blood-thing.json](../blood-thing.json) triggers a rebuild and sends the catalog over ADB. The shell applies a complete catalog at once, keeping the active app and selected channel when their IDs still exist. In-memory edits to levels can reset to fixture values.
 
 1. Press the menu button, turn to **Studio lights** and press the dial.
 2. Turn to browse, press to adjust, then turn in five-point steps. Hold the dial to toggle the selected lamp. Press Back to leave adjustment.
 3. Change a title, save and check that the selection survives. Hold the dial in the menu to toggle the FPS display.
 4. Hold Back for 1.5 seconds for Settings on the native desktop or to exit a temporary session.
 
-Run `npm run native:check` separately for the non-interactive round trip and screenshot checks on a connected device. Treat screenshots as private if they show personal information. The checker does not replace testing physical controls.
+Run `python3 -I -B scripts/native.py --check` separately for the non-interactive round trip and screenshot checks on a connected device. Treat screenshots as private if they show personal information. The checker does not replace testing physical controls.
 
 ## App contract
 
@@ -78,7 +78,7 @@ Use four distinct, enabled IDs for `presets`. An app's entry in `steps` override
 
 ## Execution and safety
 
-The Mac compiles and runs the Blood app definitions. Review third-party source before building. `./blood_thing catalog` exports static fixtures. The checker uses `catalog --raw` to diagnose malformed fixtures before normal validation. The [USB bridge](../bridge/native.mjs) reads the validated catalog and packs bounded records for the native shell. Catalog updates carry data only. The shell does not download or execute arbitrary per-app code.
+The Mac compiles and runs the Blood app definitions. Review third-party source before building. `./blood_thing catalog` exports static fixtures. The checker uses `catalog --raw` to diagnose malformed fixtures before normal validation. The [USB bridge](../bridge/session.py) reads the validated catalog and packs bounded records for the native shell. Catalog updates carry data only. The shell does not download or execute arbitrary per-app code.
 
 New apps start in demo mode. A live action requires a reviewed host adapter in [adapters.blood](../adapters.blood), explicit enablement and a bridge allowlist entry. Keep secrets on the host. Never use channel strings as executable commands. The MCP inbox requires a physical dial press to send an answer. A tap only highlights it.
 

@@ -12,8 +12,8 @@ The [app directory](../apps/README.md) lists each built-in app, its stable ID an
 
 ## Browser views
 
-For a custom canvas, follow [Stand-by](../apps/standby/view.js). Set `view: true` in the app's `Preset` and export `draw({ctx, accent, time, width, height, frame})` from `apps/<slug>/view.js`. Serve that file at `/views/<id>.js`. Use the supplied time in seconds and keep host requests out of the draw loop. Register the view path explicitly in [the Blood host](../server.blood), [the LAN forwarder](../scripts/lan.mjs) and [the device preview](../scripts/deck.mjs). Only expose public assets.
+For a custom canvas, follow [Stand-by](../apps/standby/view.js). Set `view: true` in the app's `Preset` and export `draw({ctx, accent, time, width, height, frame})` from `apps/<slug>/view.js`. Serve that file at `/views/<id>.js`. Use the supplied time in seconds and keep host requests out of the draw loop. Register the view path explicitly in [the Blood host](../server.blood), [the LAN forwarder](../scripts/lan.py) and [the device preview](../scripts/deck.mjs). Only expose public assets.
 
 ## Local configuration
 
-Copy `blood-thing.json` to `.local/custom.json` and run `BLOOD_THING_CONFIG=.local/custom.json npm start`. Set four distinct installed IDs in `presets`. Put unused app IDs in `disabled` to hide them from the menu and block input. Choose a six-digit hexadecimal `accent`, `dragPixels` from 3 to 100, `holdMs` from 200 to 2000, `refreshMs` from 1000 to 60000, and per-app `steps` from 1 to 100. See [hardware bindings](hardware.md).
+Copy `blood-thing.json` to `.local/custom.json` and run `BLOOD_THING_CONFIG=.local/custom.json blood run`. Set four distinct installed IDs in `presets`. Put unused app IDs in `disabled` to hide them from the menu and block input. Choose a six-digit hexadecimal `accent`, `dragPixels` from 3 to 100, `holdMs` from 200 to 2000, `refreshMs` from 1000 to 60000, and per-app `steps` from 1 to 100. See [hardware bindings](hardware.md).

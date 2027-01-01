@@ -1,0 +1,6 @@
+Package {
+    name: "dash_init"
+    version: "0.1.0"
+    deps: [Dep { name: "snake_game" }]
+    ffi: Ffi { symbols: ["dash_init", "dash_probe", "dash_supervisor", "sys_*"] }
+}

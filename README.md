@@ -69,7 +69,7 @@ Use USB for the first pairing, firmware work and native app updates. The launche
 
 ## Install on Car Thing
 
-Use `blood-thing-preview.zip` and its matching `.sha256` file from the same release, or [build the ZIP locally](CONTRIBUTING.md#package-a-preview). Check the download with `shasum -a 256 -c blood-thing-preview.zip.sha256` on macOS or `sha256sum -c blood-thing-preview.zip.sha256` on Linux. Extract the entire ZIP into a folder you plan to keep. With [Python 3.11+](https://www.python.org/downloads/) installed, open **Install.command** on macOS, **Install.cmd** on Windows, or run this command on Linux or macOS.
+Use `blood-thing-preview.zip` and its matching `.sha256` file from the same release, or [build the ZIP locally](CONTRIBUTING.md#package-a-preview). Check the download with `shasum -a 256 -c blood-thing-preview.zip.sha256` on macOS or `sha256sum -c blood-thing-preview.zip.sha256` on Linux. Extract the entire ZIP into a folder you plan to keep. With [Python 3.11+](https://www.python.org/downloads/) installed (3.13+ with TLS-PSK support for Bluetooth), open **Install.command** on macOS, **Install.cmd** on Windows, or run this command on Linux or macOS.
 
 ```sh
 ./install
@@ -95,20 +95,21 @@ Install [Blood](https://github.com/anomalyco/blood) 0.0.28. The native server us
 
 ```sh
 blood pkg fetch
-blood run
+blood build
+./blood_thing
 ```
 
-Open [the simulator](http://127.0.0.1:8174/) or [the 800 × 480 display](http://127.0.0.1:8174/device). Both views share host state. Stop with Ctrl+C. The default setup needs no accounts. The simulator runs directly in Blood. The device bridge, LAN forwarder, session telemetry and test harness use Node.js 22+.
+Open [the simulator](http://127.0.0.1:8174/) or [the 800 × 480 display](http://127.0.0.1:8174/device). Both views share host state. Stop with Ctrl+C. The default setup needs no accounts. The simulator runs directly in Blood. The Mac bridge and agent adapters use Python. Node.js is only used for development and tests.
 
 ### Agent inbox
 
-Press **I** or open [Inbox](http://127.0.0.1:8174/device#inbox). Run `npm run question` in a second terminal to send a test question through MCP. Turn the dial and press to reply. The host renders cards with Blood Web. Run `npm run display` for the native Blood UI window.
+Press **I** or open [Inbox](http://127.0.0.1:8174/device#inbox). Run `./blood_thing question` in a second terminal to send a test question to the same inbox agents use over MCP. Turn the dial and press to reply. The host renders cards with Blood Web. Run `./blood_thing display` for the native Blood UI window.
 
 [Connect Claude Code, Codex or another MCP client](docs/inbox.md) · [Check a Car Thing over USB](docs/hardware.md#car-thing-bring-up)
 
 ### Share a preview
 
-Run `blood build` and then `./blood_thing YOUR_PRIVATE_IPV4 8175` with your own private IPv4 address in place of the placeholder. Passing an explicit address disables all live adapters. On Macs where a native LAN listener times out, run `npm run lan` instead. It starts a dedicated Blood preview on 127.0.0.1:8176 and forwards simulator routes on port 8175. With multiple private interfaces use `npm run lan -- YOUR_PRIVATE_IPV4`. The network preview is plain HTTP. Anyone who can reach it shares its sample state and temporary bookmarks. Use a trusted network. Cameras require a secure browser context such as localhost. Stop sharing with Ctrl+C.
+Run `blood build` and then `./blood_thing YOUR_PRIVATE_IPV4 8175` with your own private IPv4 address in place of the placeholder. Passing an explicit address disables all live adapters. If the native listener times out, use `python3 -I -B scripts/lan.py YOUR_PRIVATE_IPV4`. It relays only simulator routes to a separate Blood preview on loopback. The network preview is plain HTTP. Anyone who can reach it shares its sample state and temporary bookmarks. Use a trusted network. Cameras require a secure browser context such as localhost. Stop sharing with Ctrl+C.
 
 Turn by scrolling, dragging the dial up or right, swiping the screen, or pressing the arrow keys. Press Enter to select. Hold the dial or press H for details or power. Hold Shift while turning to adjust a level immediately. Escape goes back. Press M for all apps, 1–4 for presets, or ? for help.
 
@@ -135,15 +136,15 @@ Nine apps fill the first page. Turn once past Bloom or hold Back for Settings. P
 
 ### See the physical screen on your Mac
 
-Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `npm run mirror`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about mirroring in either direction](docs/video.md).
+Connect a USB data cable and choose **Open Mirror** in Dash Bridge. You can also open **[View Dash.command](View%20Dash.command)** or run `sh scripts/view.sh`. This read-only window shows what the Car Thing is drawing. Close it to stop capture. [Learn about mirroring in either direction](docs/video.md).
 
 ### Connect a Mac
 
-After [standalone setup](docs/standalone.md) on macOS 14+, open **[Bridge.command](Bridge.command)** or run `npm run menu` to install and launch **Dash Bridge**. For live agents, run `blood pkg fetch` and `blood build` first. The app starts the built Blood host when needed. [Setup and permissions](docs/install.md#mac-menu-bar)
+After [standalone setup](docs/standalone.md) on macOS 14+, open **[Bridge.command](Bridge.command)** or run `sh scripts/menu.sh` to install and launch **Dash Bridge**. For live agents, run `blood pkg fetch` and `blood build` first. The app starts the built Blood host when needed. [Setup and permissions](docs/install.md#mac-menu-bar)
 
 Hover over the **//** icon to check whether controls are on Bluetooth or USB. Click it for connection details and **Open Mirror** or **Show Mirror**. USB carries the picture even when Bluetooth handles the controls.
 
-**Terminal option.** With standalone startup installed, Node 22+, Blood and its dependencies ready, run `npm run mac` from the checkout to start the bridge and a local Blood host with [local session telemetry](docs/relay.md), Ghostty, Mac and Spotify controls enabled. If a host is already running, its own environment takes precedence. Stop the earlier host before changing adapters. macOS may ask for Automation access. Keep the window open.
+**Terminal option.** After standalone setup, install Python 3.11+ and Blood. Run `sh scripts/mac-bridge.sh` from the checkout to start the bridge and a local Blood host with [local session telemetry](docs/relay.md), Ghostty, Mac and Spotify controls enabled. If a host is already running, its own environment takes precedence. Stop the earlier host before changing adapters. macOS may ask for Automation access. Keep the window open.
 
 For the portable bridge, start the host separately with `BLOOD_THING_AGENTS=1 BLOOD_THING_GHOSTTY=1 BLOOD_THING_MAC=1 BLOOD_THING_SPOTIFY=1 blood run`, then run `./install start` in another window. Omit unused flags. For [Video](docs/video.md) on macOS 14+, run `brew install media-control webp`. Switcher and window sharing use Apple’s Command Line Tools. Sign in to [Spotify Desktop](https://www.spotify.com/download/mac/) once. The dial launches the player and resumes an existing queue through the Mac. An empty queue may need an initial selection in Spotify. Album art comes from Spotify’s image CDN.
 
@@ -154,8 +155,8 @@ The games run locally on the native device. In the browser simulator their cards
 Every app has a folder in [apps/](apps/README.md). Start with a working two-channel app, then edit its Blood file while the native watcher is running.
 
 ```sh
-npm run new-app -- desk-light
-npm run check:apps -- desk-light
+blood run -- new-app desk-light
+blood run -- catalog
 ```
 
 Open the menu and select **desk-light**. Edit `apps/desk-light/app.blood` and [blood-thing.json](blood-thing.json). The generator registers the new app in `extensions.blood`. See the [app contract](docs/apps.md) and [agent guide](AGENTS.md).
@@ -169,7 +170,7 @@ The Agents app shows [288 token blocks](apps/agents/renderer/tokens.blood) shade
 Dash retains the original `blood_thing` executable, `blood-thing.json`, `BLOOD_THING_*` settings and device service names so existing installs, pairings and backups stay compatible.
 
 - [apps/](apps/README.md) holds the nine built-in apps. [extensions.blood](extensions.blood) registers them in menu order. [workspace.blood](workspace.blood) connects the Blood host, shared renderer and app graphics packages.
-- [shell.blood](renderer/shell.blood) drives native controls and layout. The [C runtime](native/runtime.c) manages Linux input and graphics. The [USB bridge](bridge/native.mjs) exchanges catalog snapshots, agent cards and live actions.
+- [shell.blood](renderer/shell.blood) drives native controls and layout. The [C runtime](native/runtime.c) manages Linux input and graphics. The [USB bridge](bridge/session.py) exchanges catalog snapshots, agent cards and live actions.
 - [server.blood](server.blood) serves the simulator and owns the device state. [catalog.blood](catalog.blood) defines apps and channels. [main.blood](main.blood) handles dial, power and transport decisions.
 - [display.blood](display.blood) uses blood-web to render channel headings, descriptions and readings. [Browser code](web/ui.js) still handles gestures, timers, navigation, animation scheduling, fallback Canvas drawing, camera access and DOM updates.
 - [adapters.blood](adapters.blood) handles optional local macOS actions.

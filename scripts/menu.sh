@@ -5,16 +5,12 @@ cd "$(dirname "$0")/.."
 [ "$(uname -s)" = Darwin ] || { echo "Dash Bridge requires macOS." >&2; exit 1; }
 umask 077
 root=$(pwd -P)
-export PATH="$root/.local/node:/opt/homebrew/bin:/usr/local/bin:$PATH"
-node=$(command -v node || true)
-[ -n "$node" ] && "$node" -e 'process.exit(+ (+process.versions.node.split(".")[0] < 22))' || {
-  echo "Run ./install to set up Node 22 or later." >&2; exit 1;
-}
-node=$("$node" -p 'process.execPath')
+export PATH="$HOME/.blood/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+python=$(./install --print-python)
 adb=${ADB:-"$root/.local/platform-tools/adb"}
-if [ ! -x "$adb" ]; then adb=$(command -v adb || true); fi
-[ -n "$adb" ] || { echo "Run ./install to set up Android Platform Tools." >&2; exit 1; }
-adb=$("$node" -p 'require("node:path").resolve(process.argv[1])' "$adb")
+if [ ! -x "$adb" ]; then adb=$(command -v "${ADB:-adb}" || true); fi
+[ -f "$adb" ] && [ -x "$adb" ] || { echo "Run ./install to set up Android Platform Tools." >&2; exit 1; }
+adb=$("$python" -I -B -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$adb")
 dir="$HOME/Applications"
 app="$dir/Dash Bridge.app"
 identifier=org.blood-thing.DashBridge
@@ -29,7 +25,7 @@ if [ -L "$app" ] || { [ -e "$app" ] && {
 fi
 bin="$app/Contents/MacOS/DashBridge"
 if [ -x "$bin" ] && [ "$bin" -nt scripts/menu.m ] && [ "$bin" -nt scripts/menu.sh ] &&
-   [ "$(/usr/bin/plutil -extract DashNode raw "$old" 2>/dev/null || true)" = "$node" ] &&
+   [ "$(/usr/bin/plutil -extract DashPython raw "$old" 2>/dev/null || true)" = "$python" ] &&
    [ "$(/usr/bin/plutil -extract DashADB raw "$old" 2>/dev/null || true)" = "$adb" ] &&
    /usr/bin/codesign --verify --strict "$app" 2>/dev/null; then
   if [ "${1:-}" != --build-only ]; then /usr/bin/open -g "$app"; fi
@@ -54,7 +50,7 @@ put LSMinimumSystemVersion 14.0
 put NSBluetoothAlwaysUsageDescription "Connect to your paired Car Thing for controls, app updates and agent questions."
 put NSAppleEventsUsageDescription "Control Spotify and switch terminal sessions when you use the Car Thing."
 put DashRoot "$root"
-put DashNode "$node"
+put DashPython "$python"
 put DashADB "$adb"
 /usr/bin/plutil -insert LSUIElement -bool YES "$info"
 /usr/bin/codesign --force --sign - "$bundle"

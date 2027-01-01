@@ -160,9 +160,10 @@ pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, 
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() == 2 && args[0] == "new-app" { return scaffold(args[1])? }
-        if args.len() > 0 && (args[0] == "mcp" || args[0] == "display") {
+        if args.len() > 0 && (args[0] == "mcp" || args[0] == "display" || args[0] == "question") {
             provide { tls.Disabled, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
                 if args[0] == "mcp" { return run_mcp(args.get(1) ?? "Agent") }
+                if args[0] == "question" { return dial_question(args)? }
                 provide { ui.WindowHost } { return run_panel() }
             }
         }

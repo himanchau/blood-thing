@@ -15,9 +15,9 @@ For Ghostty and agent usage counters, see the [Agents guide](relay.md). [Video](
 From a project directory in **Apple Terminal**, start each agent in a separate tab with one of these commands. Substitute the local checkout path.
 
 ```sh
-node /path/to/blood-thing/scripts/agent.mjs codex
-node /path/to/blood-thing/scripts/agent.mjs claude
-node /path/to/blood-thing/scripts/agent.mjs opencode
+python3 -I -B /path/to/blood-thing/apps/agents/agent.py codex
+python3 -I -B /path/to/blood-thing/apps/agents/agent.py claude
+python3 -I -B /path/to/blood-thing/apps/agents/agent.py opencode
 ```
 
 Only installed CLI tools work. The wrapper records the terminal device, child process ID, CLI name and project folder name under `.local/sessions/`. The next refresh lists the registered sessions. Pressing the dial asks Terminal to focus a tab by TTY. macOS may request Automation permission. Closing the CLI unregisters it. The wrapper cannot inspect existing desktop conversations, read agent progress or transfer context. There is no background transcript scraping.
@@ -37,29 +37,29 @@ For native graphics, start with the [native USB guide](native.md). The following
 
 This is a host-assisted display. Blood and the MCP queue run on the Mac. The Car Thing runs its embedded browser and sends input over a private USB tunnel. No LAN server is needed.
 
-With a trusted Car Thing already running the USB-only Thing Labs 8.9.2 firmware, connect it directly and wait until the ADB state is **device**. From the checkout, run the following, substituting its serial.
+With a trusted Car Thing already running the USB-only Thing Labs 8.9.2 firmware, connect it directly and wait until the ADB state is **device**. From the paired checkout, run the following.
 
 ```sh
-npm run ready
+./install ready
 # In a second terminal if ready started the host
-npm run deck -- SERIAL
+./install deck
 ```
 
 The full deck requires the Thing Labs ADB service, Chromium and supervisorctl. It checks the system version, uploads a small launcher to temporary storage, checks its SHA-256 digest and uses a bind mount over the default index page. It then restarts the device browser. The original index file stays intact. A power cycle clears the mount. Keep the terminal running to reconnect the same device after unplugging. Ctrl+C stops the bridge. Power cycling while the bridge is stopped brings back the installed firmware's default webapp.
 
-For a previously paired Mac, **Start.command** uses the serial in the ignored file `.local/paired-device`. Remove that file to return the launcher to discovery only. The read-only discovery command remains `npm run ready`. These browser commands leave firmware alone. The separate [guided installer](install.md) includes firmware operations.
+For a previously paired Mac, **Start.command** uses the serial in the ignored file `.local/paired-device`. Remove that file to return the launcher to discovery only. The read-only discovery command remains `./install ready`. These browser commands leave firmware alone. The separate [guided installer](install.md) includes firmware operations.
 
-The first screen is Inbox. Turn to highlight an option, press to send it, or tap an option then Send. Back opens Apps. The four preset keys follow the configuration. Run `npm run question` in a second terminal to test the trip from the MCP server to the screen and back. The full bridge forwards the screen's app events as well as inbox events. Only pair devices you trust. A device using the tunnel can interact with any live adapters you have enabled on the host. The agent submission endpoint is never forwarded.
+The first screen is Inbox. Turn to highlight an option, press to send it, or tap an option then Send. Back opens Apps. The four preset keys follow the configuration. Run `./blood_thing question` in a second terminal to test the trip from the MCP server to the screen and back. The full bridge forwards the screen's app events as well as inbox events. Only pair devices you trust. A device using the tunnel can interact with any live adapters you have enabled on the host. The agent submission endpoint is never forwarded.
 
 [Renderer options](../renderer/README.md) · [Device benchmarks and experimental native rendering](performance.md)
 
 ### Discovery and inbox-only mode
 
 1. Connect the device directly to your Mac using a USB data cable. Leave its buttons alone during normal startup.
-2. For discovery, run `npm run ready` in the project directory. The launcher builds the host, starts it on loopback if needed, lists Mac USB product names and checks ADB device states. Leave the terminal running if it started the host. It does not send shell commands to the device.
+2. For discovery, run `./install ready` in the project directory. The launcher builds the host, starts it on loopback if needed, lists Mac USB product names and checks ADB device states. Leave the terminal running if it started the host. It does not send shell commands to the device.
 3. If there is no ADB device, try a known data cable and another port. Record what the screen shows and whether the Mac sees a new USB product. If USB works but ADB is unavailable, identify the firmware and available browser before selecting a deployment path. See the [installer guide](install.md) for stock firmware. If ADB is unavailable on your computer, install [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) or set `ADB` to its executable. The launcher also checks `.local/platform-tools/adb`.
-4. Only for a trusted Car Thing with authorized ADB, run `npm run usb -- SERIAL` in a second terminal using its exact serial. The script reads CPU, display and input information, then requests a temporary ADB reverse mapping of port 8177 without replacing an existing mapping. It does not change boot settings, stop device processes or install apps. On Ctrl+C it attempts to remove its mapping.
+4. Only for a trusted Car Thing with authorized ADB, run `./install usb` in a second terminal after pairing it. The script reads CPU, display and input information, then requests a temporary ADB reverse mapping of port 8177 without replacing an existing mapping. It does not change boot settings, stop device processes or install apps. On Ctrl+C it attempts to remove its mapping.
 5. On firmware with a configurable browser, load `http://127.0.0.1:8177/` **on the device**. The bridge serves only the inbox page, its script and the inbox read/answer route. Any app on a connected, trusted device with access to the tunnel could read the front card or answer it. Keep the device private. If reverse mapping or the browser is unavailable, stop and inspect the firmware. Spotify firmware does not provide this browser setup by default.
-6. Run `npm run question` on the Mac. Try a single detent each way, then press. Confirm the selected label in the terminal. The compact client accepts horizontal or vertical wheel events, arrows, Enter and touch. Buttons 1–4 highlight choices and Backspace resets the highlight. These are provisional mappings. Check the actual device events before relying on them.
+6. Run `./blood_thing question` on the Mac. Try a single detent each way, then press. Confirm the selected label in the terminal. The compact client accepts horizontal or vertical wheel events, arrows, Enter and touch. Buttons 1–4 highlight choices and Backspace resets the highlight. These are provisional mappings. Check the actual device events before relying on them.
 
-For an offline rehearsal, `npm run panel` starts the same compact page on the Mac at loopback port 8177 without ADB. Stop it before starting the USB bridge. The compact screen is inbox-only. The full USB bridge converts container units to pixels for the 800 × 480 screen.
+For an offline rehearsal, `./install panel` starts the same compact page on the Mac at loopback port 8177 without ADB. Stop it before starting the USB bridge. The compact screen is inbox-only. The full USB bridge converts container units to pixels for the 800 × 480 screen.

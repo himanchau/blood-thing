@@ -35,14 +35,14 @@ def script(name):
     return data
 
 
-def check_bundle():
+def check_bundle(*, include_apps=False):
     """Verify in memory. Only the checked bytes are sent to the device."""
     try:
         spec = json.loads((BUNDLE / "manifest.json").read_bytes())
         if spec["version"] != 1 or spec["target"] != "thinglabs-8.9.2-armhf":
             raise RuntimeError("Unsupported standalone bundle")
         assets = {}
-        for name in FILES:
+        for name in (*FILES, "apps.json") if include_apps else FILES:
             path = BUNDLE / name
             data = path.read_bytes()
             if path.is_symlink() or sha(data) != spec["sha256"][name]:
@@ -50,6 +50,10 @@ def check_bundle():
             if name in PROGRAMS:
                 if data[:6] != b"\x7fELF\x01\x01" or data[18:20] != b"\x28\x00":
                     raise RuntimeError("Expected ARM Linux executable " + name)
+            elif name == "apps.json":
+                apps = json.loads(data)
+                if not isinstance(apps, list) or not apps:
+                    raise RuntimeError("Unexpected portable app catalog format")
             elif (
                 not data.startswith(b"B\t1\t")
                 or b"\0" in data

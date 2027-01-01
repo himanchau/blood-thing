@@ -4,6 +4,33 @@ One physical Car Thing running Thing Labs 8.9.2, connected over USB. Weston repo
 
 **The old scheduler explains the 20 FPS baseline.** Its 40 ms gate usually let just one draw through every three refreshes. Removing that gate accounts for nearly all of the difference on the ordinary waveform.
 
+## Mac bridge migration
+
+The new Python helper used **57% less peak resident memory** on a synthetic agent refresh. Starting a fresh process cost an extra 14.7 ms. Dial turns use cached rows. The helper runs when refreshing agent data, outside the local turn handler.
+
+| Mac arm64 test | Previous release candidate | Python bridge build |
+| --- | ---: | ---: |
+| Telemetry helper peak RSS | 66.09 MiB | 28.47 MiB |
+| Telemetry process wall time | 55.6 ms | 70.4 ms |
+| Blood loopback dial request p50 | 0.079 ms | 0.079 ms |
+| Blood loopback dial request p95 | 0.097 ms | 0.098 ms |
+| Blood loopback dial request p99 | 0.146 ms | 0.153 ms |
+
+The helper comparison used Node 26.15.1 and Python 3.14.7 on one Mac. Each invocation read eight synthetic Codex threads from a temporary SQLite database, with one token event per thread. Both returned eight rows. With only desktop telemetry enabled, we alternated the order of the two commands, discarded the first pair and took medians of 20 pairs. Wall time includes process startup. RSS comes from macOS `/usr/bin/time -l` and covers the helper alone. Each Blood host ran three trials of 10,000 sequential loopback HTTP inputs in preview mode. The table reports the median of each percentile. This measures neither the radio link nor the time to visible pixels.
+
+### Physical renderer retest
+
+The existing native benchmark ran at 800 × 480 with the standalone desktop and USB mirror running. Each row shows the median of three seven-second samples, reversing the order for the middle trial. CPU covers the whole device across each command including startup and cleanup. The p95 column is the median of three frame gap percentiles.
+
+| Workload | FPS | p95 gap | CPU |
+| --- | ---: | ---: | ---: |
+| 90 bars | 60.00 | 17.37 ms | 22.11% |
+| 16 strands | 59.99 | 17.75 ms | 25.19% |
+| 64 strands | 59.99 | 17.49 ms | 30.19% |
+| 128 strands | 57.03 | 22.02 ms | 38.43% |
+
+In a separate 12-second sample before the benchmark, whole-device CPU averaged 20.94%, the UI used 36.66 MiB RSS, the radio used 3.41 MiB RSS and 386.38 MiB was available. The fullscreen benchmark uses the packaged renderer with synthetic graphics. These results do not measure the current Agents screen or establish a graphics speedup from removing Node. The firmware and startup path stayed unchanged. [Per-run measurements](benchmarks/python-bridge.json) include elapsed milliseconds, CPU percentages and memory in MiB.
+
 ## Launcher cold boot
 
 **The launcher submitted its first grid frame 1.874 s after Linux started** on the median of three software reboots. The driver reported backlight on at 2.184 s. These are different milestones. Neither includes bootloader time or measures a visible, responsive display from power-on.

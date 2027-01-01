@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$ZIG" wasm-ld --allow-undefined "$@"

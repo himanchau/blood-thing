@@ -36,5 +36,5 @@ jobs:
           unzip -q blood-thing-preview.zip
           cd blood-thing
           ./install --help
-          node installer/bundle.mjs
+          python3 -I -B tests/test_runtime.py
           npm run test:installer

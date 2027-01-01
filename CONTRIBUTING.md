@@ -29,6 +29,12 @@ The [release list](installer/release-files.txt) controls ZIP contents. Review ea
 
 Run `npm run release:zip` and check the result with `(cd dist && shasum -a 256 -c blood-thing-preview.zip.sha256)`. Extract the archive into a new directory, run `./install --help` and repeat the installer tests there. Keep physical flash and recovery validation separate from these tests.
 
+## Test the installed runtime
+
+Run `python3 -I -B tests/test_runtime.py`, `python3 -I -B tests/test_agents.py` and `python3 -I -B tests/test_bridge.py` from the project root. These checks use disposable pairing data and local fixtures. The desktop, installer, telemetry and bridge do not require Node. The development watcher, renderer build scripts and JavaScript test suite still use it.
+
+The [Blood startup experiment](system/boot/README.md) boots Linux in QEMU. Its separate device check uses RAM and the existing graphics libraries. Never flash the experimental image.
+
 ## Before sharing a change
 
 Review the staged diff and the commits you plan to push. Check the author and committer addresses in `git log --format=fuller`. To keep your email private, [set a GitHub noreply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address) before committing.
